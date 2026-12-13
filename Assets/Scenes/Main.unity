@@ -1000,7 +1000,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GridManager
   boardBase: {fileID: 31605293}
-  tileSurfaceY: 0.5
+  tileSurfaceY: 0.05
   player: {fileID: 954961778}
   intensityPerTile: 10
   boardLight: {fileID: 279727841}

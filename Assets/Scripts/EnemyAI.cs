@@ -1,183 +1,157 @@
-using UnityEngine;
 using System.Collections;
 using System.Collections.Generic;
+using UnityEngine;
 
-// This EnemyAI Script controls the pathfinding and movement and animation of the enemy 
-// This inherits Run Turn function from the AI Interface script (AIInterface)
+// Enemy brain. Unit owns movement, attacks and health; this class only decides what to do:
+// strike when a target is in range, otherwise close the distance and strike if the move connects.
 
-public class EnemyAI : MonoBehaviour, AIInterface
+public class EnemyAI : Unit, AIInterface
 {
-
-    // Event runned when the enemy turn is completed
-    public System.Action OnTurnCompleted;
-
-    [Tooltip("Max tiles enemy can travel per turn to avoid stopping player input")]
-    [SerializeField] private int maxMoveSteps = 2;
-    public bool isMoving{ get; private set;}
-
-    //Player and Grid 
-    [SerializeField] private GridManager grid;
-    [SerializeField] private PlayerMovement player;
-    
-    //Coordinates
-    public int currentX;
-    public int currentZ;
-
-    //Enemy Movement
-    private IEnumerator Start()
+    public IEnumerator RunTurn()
     {
-        yield return null; // used here for waiting a single frame
-
-        //Prevention of outofbounds code
-        currentX= Mathf.Clamp(currentX,0, grid.Width- 1);
-        currentZ= Mathf.Clamp(currentZ,0, grid.Height- 1);
-
-        //Spawning of the enemy (using coords)
-        Vector2Int StartingPosition = new Vector2Int(currentX , currentZ);
-        Tile startTile = grid.GetTileAtPosition(StartingPosition);
-        
-        // Fallback if tile is not walkable
-        if (startTile == null)
+        Unit target = PickTarget();
+        if (target == null)
         {
-            startTile = grid.GetTileAtPosition(Vector2Int.zero);
-            currentX =0;
-            currentZ =0;
+            yield break;
         }
 
-        if (startTile != null)
+        // Already in range: strike without moving
+        if (CanAttack && IsWithinAttackRange(target))
         {
-            transform.position= startTile.transform.position + new Vector3(0, 0.1f, 0);
+            ConsumeAttack();
+            yield return AttackRoutine(target);
+            yield break;
+        }
+
+        if (!CanMove)
+        {
+            yield break;
+        }
+
+        List<Tile> path = PlanPath(target);
+        if (path == null)
+        {
+            yield break;
+        }
+
+        ConsumeMove();
+        yield return Traverse(path);
+
+        // The move may have brought the target into reach
+        if (CanAttack && IsWithinAttackRange(target))
+        {
+            ConsumeAttack();
+            yield return AttackRoutine(target);
         }
     }
 
-    void Update()
+    // Prefers a target already in range, then the closest, then the most wounded
+    private Unit PickTarget()
     {
-        if (isMoving)
+        IReadOnlyList<Unit> players = TurnManager.Instance != null ? TurnManager.Instance.PlayerUnits : null;
+        if (players == null || players.Count == 0)
         {
-            //Code for making the enemy look at the player
-            Vector3 directionToPlayer =(player.transform.position-transform.position).normalized;
-            
-            //locking the Y axis to prevent any form of tilts and movement based errors
-
-            directionToPlayer.y =0;
-
-            if(directionToPlayer!= Vector3.zero)
-            {
-                Quaternion targetRotation = Quaternion.LookRotation(directionToPlayer);
-                transform.rotation= Quaternion.Slerp(transform.rotation,targetRotation
-                ,5f*Time.deltaTime);
-            }            
+            return null;
         }
-        
-    }
 
+        Unit best = null;
+        int bestScore = int.MaxValue;
 
-
-    //Inherited from AI Interface 
-    public void RunTurn()
-    {
-        Tile targetTile = CTPtiles(); // Tiles close to the player in either of the 4 directions
-        
-        if (targetTile != null)
+        foreach (Unit candidate in players)
         {
-            //Pathfinding algo will run here
-            Pathfinding pathfinder = new Pathfinding(grid.tiles);
-            List<Tile> path = pathfinder.FindPath(currentX,currentZ,
-            targetTile.gridX,targetTile.gridZ);
-
-            // MOOOOVE IT
-            if (path !=null && path.Count > 0)
+            if (candidate == null || !candidate.IsAlive)
             {
-                // Limiting player movement distance
-                if (path.Count > maxMoveSteps)
-                {
-                    path = path.GetRange(0, maxMoveSteps);
-                }
-                StartCoroutine(Move(path));
-                return;
+                continue;
+            }
+
+            int score = (IsWithinAttackRange(candidate) ? 0 : 100)
+                        + DistanceTo(candidate) * 2
+                        + (candidate.MaxHealth - candidate.Health);
+
+            if (score < bestScore)
+            {
+                bestScore = score;
+                best = candidate;
             }
         }
-        //END THE TURN IF there is no path
-        OnTurnCompleted?.Invoke();
+
+        return best;
     }
 
-    //func to find the tiles close to the player
-    private Tile CTPtiles()
+    private List<Tile> PlanPath(Unit target)
     {
-        Vector2Int[] directions = new Vector2Int[]
+        Dictionary<Vector2Int, Tile> tiles = GridManager.Instance != null ? GridManager.Instance.tiles : null;
+        if (tiles == null)
         {
-            new Vector2Int(0,1),new Vector2Int(0,-1),new Vector2Int(-1,0),new Vector2Int(1,0)
-        };
+            return null;
+        }
 
-        foreach (Vector2Int dir in directions)
+        // 1) Look for a tile from which the target can be attacked this turn
+        List<Tile> best = null;
+        foreach (Tile candidate in AttackTiles(target, tiles))
         {
-            Vector2Int CheckPosition = new Vector2Int(player.currentX+dir.x, player.currentZ +dir.y);
-            Tile neighbouringTile = grid.GetTileAtPosition(CheckPosition);
-
-            if (neighbouringTile != null && neighbouringTile.isWalkable)
+            if (!candidate.IsFree)
             {
-                return neighbouringTile;
+                continue;
+            }
+
+            List<Tile> path = new Pathfinding(tiles, this).FindPath(currentX, currentZ, candidate.gridX, candidate.gridZ);
+            if (path == null || path.Count - 1 > MoveRange)
+            {
+                continue;
+            }
+
+            if (best == null || path.Count < best.Count)
+            {
+                best = path;
             }
         }
-        return null;
+
+        if (best != null)
+        {
+            return best;
+        }
+
+        // 2) Otherwise step to the reachable tile closest to the target
+        Tile fallback = null;
+        int bestDistance = int.MaxValue;
+
+        foreach (Tile candidate in Pathfinding.ReachableTiles(tiles, currentX, currentZ, MoveRange, this))
+        {
+            int distance = Mathf.Abs(candidate.gridX - target.currentX) + Mathf.Abs(candidate.gridZ - target.currentZ);
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                fallback = candidate;
+            }
+        }
+
+        if (fallback == null)
+        {
+            return null;
+        }
+
+        return new Pathfinding(tiles, this).FindPath(currentX, currentZ, fallback.gridX, fallback.gridZ);
     }
 
-    private IEnumerator Move(List<Tile> path)
+    // Diamond of tiles within attack range of the target, excluding the target's own tile
+    private IEnumerable<Tile> AttackTiles(Unit target, Dictionary<Vector2Int, Tile> tiles)
     {
-        isMoving = true; // did this to make sure that the player is currently moving
-
-        // Code to go through each tile one by one
-        foreach (Tile targetTile in path)
+        for (int dx = -AttackRange; dx <= AttackRange; dx++)
         {
-
-            //Animation Start Pos
-            Vector3 startPos=transform.position;
-
-            // spawning 0.1f above so that the player doesnt spawn inside the tile
-            Vector3 targetPosition = targetTile.transform.position+ new Vector3(0,0.1f,0);
-
-            //Animation Var
-            float jumpTime = 0.3f;
-            float jumpHeight = 0.5f;
-            float elapsedTime = 0f;
-
-            while (elapsedTime<jumpTime)
+            int maxDz = AttackRange - Mathf.Abs(dx);
+            for (int dz = -maxDz; dz <= maxDz; dz++)
             {
-                elapsedTime += Time.deltaTime;
-                float percentage = elapsedTime/jumpTime;
-
-                //Rotation based on where the player the going
-                Vector3 MovingDirect = (targetPosition - transform.position).normalized;
-
-                // No SLANT BUG
-                MovingDirect.y = 0f;
-                
-                if (MovingDirect!= Vector3.zero)
+                if (dx == 0 && dz == 0)
                 {
-                    Quaternion targetRotation = Quaternion.LookRotation(MovingDirect);
-                    transform.rotation= Quaternion.Slerp(transform.rotation,targetRotation
-                    ,10f*Time.deltaTime);
+                    continue;
                 }
 
-                //Hop movment code using sine
-                Vector3 latestPos= Vector3.Lerp(startPos, targetPosition,percentage);
-                latestPos.y += Mathf.Sin(percentage*Mathf.PI)*jumpHeight;
-                transform.position=latestPos;
-
-
-                
-                yield return null;
+                if (tiles.TryGetValue(new Vector2Int(target.currentX + dx, target.currentZ + dz), out Tile tile))
+                {
+                    yield return tile;
+                }
             }
-
-            // Exact Position in integers
-            transform.position = targetPosition;
-
-            // New Tile Coords
-            currentX = targetTile.gridX;
-            currentZ = targetTile.gridZ;
-
         }
-        isMoving = false;
-        OnTurnCompleted?.Invoke();
     }
 }

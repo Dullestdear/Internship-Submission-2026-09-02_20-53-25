@@ -1,182 +1,210 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
-using Unity.VisualScripting;
 using UnityEngine;
 
-// This Script is used to find the shortest path to a particular coordinate using A* 
+// Custom grid based A* using a Manhattan distance heuristic. No NavMesh, no colliders.
+// A tile can be entered when it is walkable and no *other* unit stands on it.
 
 public class Pathfinding
 {
-    // used for storing tiles
-    private Dictionary<Vector2Int , Tile> gridtiles;
+    private const int MoveCost = 10; // integers instead of floats so costs stay exact
 
-    public Pathfinding(Dictionary<Vector2Int, Tile> existingGrid)
+    private static readonly Vector2Int[] Directions =
     {
-        this.gridtiles = existingGrid;
+        new Vector2Int(0, 1),
+        new Vector2Int(0, -1),
+        new Vector2Int(-1, 0),
+        new Vector2Int(1, 0)
+    };
+
+    private readonly Dictionary<Vector2Int, Tile> gridTiles;
+    private readonly Unit mover;
+    private readonly List<Tile> neighbourBuffer = new List<Tile>(4);
+
+    /// <param name="mover">Unit that will walk the path; its own tile is not treated as blocked.</param>
+    public Pathfinding(Dictionary<Vector2Int, Tile> existingGrid, Unit mover = null)
+    {
+        gridTiles = existingGrid;
+        this.mover = mover;
     }
 
-    public List<Tile> FindPath(int startX , int StartZ , int endX , int endZ)
+    public List<Tile> FindPath(int startX, int startZ, int endX, int endZ)
     {
-        // Starting tile and ending tile
-        Tile startNode = GetTile(startX,StartZ);
-        Tile endNode = GetTile(endX,endZ);
+        Tile startNode = GetTile(startX, startZ);
+        Tile endNode = GetTile(endX, endZ);
 
-        // Safety for non-square grid demensions or unwalkable places(Coords)
-        if (startNode== null||endNode== null ||!endNode.isWalkable)
+        // Safety for non-square grid dimensions, unreachable goals and occupied goals
+        if (startNode == null || endNode == null || !CanEnter(endNode, mover))
         {
             return null;
         }
 
-        List<Tile> openList = new List<Tile> {startNode};
+        List<Tile> openList = new List<Tile> { startNode };
         List<Tile> closedList = new List<Tile>();
 
-        //Refreshing before the calc
-        foreach(var i in gridtiles)
+        // Refresh the shared node state before searching
+        foreach (KeyValuePair<Vector2Int, Tile> entry in gridTiles)
         {
-            Tile pathNode = i.Value;
-            pathNode.gcost = 9999999;
+            Tile pathNode = entry.Value;
+            pathNode.gcost = int.MaxValue;
             pathNode.previousTile = null;
         }
 
-        //First Node
-        startNode.gcost=0;
-        startNode.hcost = Distcost(startNode, endNode);
+        startNode.gcost = 0;
+        startNode.hcost = DistanceCost(startNode, endNode);
 
-        //Searching algo
         while (openList.Count > 0)
         {
-            //Best Tile
-            Tile currentNode = lowestFcost(openList);
+            Tile currentNode = LowestFCost(openList);
 
-            // if Goal reached
             if (currentNode == endNode)
             {
                 return CalculatePath(endNode);
             }
 
-            // Checked nodes go to closed from open
             openList.Remove(currentNode);
             closedList.Add(currentNode);
 
-            // Checking all 4 directions
-            foreach (Tile neighbourNode in FindingNeighbours(currentNode))
+            neighbourBuffer.Clear();
+            CollectNeighbours(currentNode);
+
+            foreach (Tile neighbour in neighbourBuffer)
             {
-                // go over obstacles and alreadt visted nodes
-                if ( closedList.Contains(neighbourNode) || !neighbourNode.isWalkable)
+                // Skip obstacles, occupied tiles and already expanded nodes
+                if (closedList.Contains(neighbour) || !CanEnter(neighbour, mover))
                 {
                     continue;
                 }
 
-                // Cost to move
-                int MoveGcost = currentNode.gcost + Distcost(currentNode, neighbourNode);
+                int moveCost = currentNode.gcost + DistanceCost(currentNode, neighbour);
 
-                // Checking whichever is faster
-                if (MoveGcost < neighbourNode.gcost)
+                if (moveCost < neighbour.gcost)
                 {
-                    neighbourNode.previousTile = currentNode;
-                    neighbourNode.gcost = MoveGcost;
-                    neighbourNode.hcost = Distcost(neighbourNode, endNode);
-                    
-                    // Add to open list if it is faster so that it can check again
-                    if (!openList.Contains(neighbourNode))
+                    neighbour.previousTile = currentNode;
+                    neighbour.gcost = moveCost;
+                    neighbour.hcost = DistanceCost(neighbour, endNode);
+
+                    if (!openList.Contains(neighbour))
                     {
-                        openList.Add(neighbourNode);
+                        openList.Add(neighbour);
                     }
                 }
-
             }
         }
+
         return null;
-
     }
-    
-    // Getting the Tile coordinates from my Grid
-    public Tile GetTile(int x , int z)
-    {
-        Vector2Int coordinates = new Vector2Int(x,z);
 
-        if (gridtiles.TryGetValue(coordinates, out Tile tile))
+    /// <summary>
+    /// Every tile the unit can reach within the given number of steps, excluding the tile it stands on.
+    /// Used both to paint the movement overlay and to validate a click.
+    /// </summary>
+    public static List<Tile> ReachableTiles(Dictionary<Vector2Int, Tile> tiles, int startX, int startZ, int range, Unit mover)
+    {
+        List<Tile> reachable = new List<Tile>();
+        Tile start = GetTileFrom(tiles, startX, startZ);
+        if (start == null || range <= 0)
         {
-            return tile;
-            
+            return reachable;
         }
-        return null;
-    }
 
-    // Using Manhatten DIstance to calculate Distance between start and End (basically H cost)
+        HashSet<Tile> visited = new HashSet<Tile> { start };
+        Queue<KeyValuePair<Tile, int>> frontier = new Queue<KeyValuePair<Tile, int>>();
+        frontier.Enqueue(new KeyValuePair<Tile, int>(start, 0));
 
-    private const int MoveCost=10;
-    // The multiplication with move cost (10) is done so that the cost is integer not decimal
-    private int Distcost(Tile a , Tile b)
-    {
-        int xdist = Mathf.Abs(a.gridX - b.gridX);
-        int zdist = Mathf.Abs(a.gridZ - b.gridZ);
-        return MoveCost * (xdist+zdist);
-    }
-
-    // This is for finding the tile with the least cost to move to that tile ( best tile)
-    private Tile lowestFcost(List<Tile> pathnodeList)
-    {
-        Tile lowestFcost = pathnodeList[0];
-        
-        for (int i = 1 ; i < pathnodeList.Count; i++)
+        while (frontier.Count > 0)
         {
-            if (pathnodeList[i].fcost < lowestFcost.fcost)
+            KeyValuePair<Tile, int> current = frontier.Dequeue();
+            if (current.Value >= range)
             {
-                lowestFcost = pathnodeList[i];
+                continue;
+            }
+
+            foreach (Vector2Int direction in Directions)
+            {
+                Tile neighbour = GetTileFrom(tiles, current.Key.gridX + direction.x, current.Key.gridZ + direction.y);
+                if (neighbour == null || visited.Contains(neighbour) || !CanEnter(neighbour, mover))
+                {
+                    continue;
+                }
+
+                visited.Add(neighbour);
+                reachable.Add(neighbour);
+                frontier.Enqueue(new KeyValuePair<Tile, int>(neighbour, current.Value + 1));
             }
         }
-        return lowestFcost;
+
+        return reachable;
     }
 
-    //Func used for Finding the path Starting from end node and going to the start node
-    private List<Tile> CalculatePath(Tile end)
+    /// <summary>True when the tile exists, is walkable and is not held by another unit.</summary>
+    public static bool CanEnter(Tile tile, Unit unit)
     {
-        List<Tile> path = new List<Tile>();
-        path.Add(end);
-        Tile currentnode = end;
-
-        while (currentnode.previousTile != null)
+        if (tile == null || !tile.isWalkable)
         {
-            path.Add(currentnode.previousTile);
-            currentnode = currentnode.previousTile;
-            
+            return false;
         }
-        
+
+        return tile.occupant == null || tile.occupant == unit;
+    }
+
+    private Tile GetTile(int x, int z) => GetTileFrom(gridTiles, x, z);
+
+    private static Tile GetTileFrom(Dictionary<Vector2Int, Tile> tiles, int x, int z)
+    {
+        if (tiles == null)
+        {
+            return null;
+        }
+
+        return tiles.TryGetValue(new Vector2Int(x, z), out Tile tile) ? tile : null;
+    }
+
+    // Fills the reusable buffer so expansion does not allocate every iteration
+    private void CollectNeighbours(Tile node)
+    {
+        neighbourBuffer.Clear();
+        foreach (Vector2Int direction in Directions)
+        {
+            Tile tile = GetTile(node.gridX + direction.x, node.gridZ + direction.y);
+            if (tile != null)
+            {
+                neighbourBuffer.Add(tile);
+            }
+        }
+    }
+
+    // Manhattan distance, multiplied by the move cost so everything stays integral
+    private static int DistanceCost(Tile a, Tile b)
+    {
+        return MoveCost * (Mathf.Abs(a.gridX - b.gridX) + Mathf.Abs(a.gridZ - b.gridZ));
+    }
+
+    private static Tile LowestFCost(List<Tile> nodes)
+    {
+        Tile best = nodes[0];
+        for (int i = 1; i < nodes.Count; i++)
+        {
+            if (nodes[i].fcost < best.fcost)
+            {
+                best = nodes[i];
+            }
+        }
+
+        return best;
+    }
+
+    private static List<Tile> CalculatePath(Tile end)
+    {
+        List<Tile> path = new List<Tile> { end };
+        Tile current = end;
+
+        while (current.previousTile != null)
+        {
+            path.Add(current.previousTile);
+            current = current.previousTile;
+        }
+
         path.Reverse();
         return path;
-
-    }
-
-    // func used to get the values of tiles around a particular tile (4D)
-    private List<Tile> FindingNeighbours(Tile  currentnode)
-    {
-        //List for directions
-        List<Tile> neighboursList = new List<Tile>();
-
-        // left ,right,up,down
-        Tile left = GetTile(currentnode.gridX-1 , currentnode.gridZ);
-        Tile right = GetTile(currentnode.gridX+1 , currentnode.gridZ);
-        Tile up = GetTile(currentnode.gridX , currentnode.gridZ +1);
-        Tile down = GetTile(currentnode.gridX , currentnode.gridZ-1);
-
-        //if ladder to add tiles
-        if (left != null)
-        {
-            neighboursList.Add(left);
-        }
-        if (right != null)
-        {
-            neighboursList.Add(right);
-        }
-        if (up != null)
-        {
-            neighboursList.Add(up);
-        }
-        if (down != null)
-        {
-            neighboursList.Add(down);
-        }
-        return neighboursList;
     }
 }

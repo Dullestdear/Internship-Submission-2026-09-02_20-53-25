@@ -12,30 +12,30 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b3716a3ceb63c3f409f0d350862f8169, type: 3}
   m_Name: ObstacleData
   m_EditorClassIdentifier: Assembly-CSharp::ObstacleData
+  levelName: Crimson Crossing
   gridHeight: 10
   gridWidth: 10
   Obstacle:
-  - {x: 1, y: 15}
-  - {x: 10, y: 15}
-  - {x: 7, y: 9}
-  - {x: 3, y: 17}
-  - {x: 4, y: 17}
-  - {x: 7, y: 19}
-  - {x: 11, y: 19}
-  - {x: 11, y: 9}
-  - {x: 7, y: 11}
-  - {x: 13, y: 18}
-  - {x: 18, y: 18}
-  - {x: 2, y: 18}
-  - {x: 2, y: 14}
-  - {x: 7, y: 12}
-  - {x: 10, y: 14}
-  - {x: 16, y: 14}
-  - {x: 7, y: 6}
+  - {x: 1, y: 2}
   - {x: 2, y: 5}
   - {x: 2, y: 8}
-  - {x: 1, y: 2}
-  - {x: 6, y: 3}
+  - {x: 4, y: 4}
   - {x: 4, y: 7}
-  - {x: 9, y: 8}
+  - {x: 6, y: 3}
+  - {x: 6, y: 8}
+  - {x: 7, y: 6}
+  - {x: 7, y: 9}
   - {x: 9, y: 1}
+  - {x: 9, y: 8}
+  playerSpawns:
+  - archetype: 0
+    position: {x: 1, y: 1}
+  - archetype: 1
+    position: {x: 0, y: 3}
+  enemySpawns:
+  - archetype: 2
+    position: {x: 6, y: 7}
+  - archetype: 3
+    position: {x: 8, y: 5}
+  - archetype: 4
+    position: {x: 6, y: 4}

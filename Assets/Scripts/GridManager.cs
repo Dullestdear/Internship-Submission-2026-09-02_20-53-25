@@ -1,152 +1,198 @@
-using Unity.VisualScripting;
-using UnityEngine;
-using UnityEngine.InputSystem; // For Mouse Input
 using System.Collections.Generic;
-using System.Collections;
-using TMPro; // For Coordinates text
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using TMPro;
 
-// This the MAIN Script for this project . It is used for Generating the Grid , Spawning Obstacles.
-// It also handles the mouse raycast movement as well as the turn based system , camera 
-// and the lighting
-
+// Composition root for the board: builds the grid from the level asset, spawns obstacles,
+// and turns the mouse into a tile under the cursor.
+// Picking is done mathematically against a plane, so tiles need no colliders at all.
 
 public class GridManager : MonoBehaviour
-{   
-    //Base Dimensions
+{
+    public static GridManager Instance { get; private set; }
+
+    [Header("Board")]
     [SerializeField] private Transform boardBase;
+    // The tiles are flat cubes centred on y = 0, so their top face sits at 0.05
+    [SerializeField] private float tileSurfaceY = 0.05f;
 
-    // dimensions for bounds-checking
-    public int Width => width;
-    public int Height => height;
-
-    [SerializeField] private float tileSurfaceY = 0.5f; // this should be the hieght of the tile prefab
-
-    // to clean up the hierarchy
-    private Transform tilesContainer;
-    private Transform obstaclesContainer;
-    private BoxCollider boardCollider;
-
-    // Player
-    [SerializeField] private PlayerMovement player;
-
-    //Lighting
-    [SerializeField] private float intensityPerTile = 25f;
+    [Header("Lighting")]
     [SerializeField] private Light boardLight;
+    [SerializeField] private float intensityPerTile = 10f;
 
+    [Header("Camera")]
+    [SerializeField] private float offset = 4f;
 
-    //Camera 
-    [SerializeField] private float camZoom = 0.4f;
-    [SerializeField] private float offset = 0.4f; 
-
-    // Enemy
-    [SerializeField] private EnemyAI enemy;
-
-    //Variables for Spawning the obstacles 
+    [Header("Prefabs & data")]
+    [SerializeField] private Tile tile;
     [SerializeField] private GameObject obstacle;
     [SerializeField] private ObstacleData dataObstacle;
 
-    // Variables deciding the dimension for the grid.
-    private int width;
-    private int height;
-
-    //Reference to the Coordinates UI
+    [Header("UI")]
     [SerializeField] private TextMeshProUGUI coordinatesText;
 
-    // Reference to Grid Tiles
-    [SerializeField] private Tile tile;
+    // Width/Height are the dimensions the rest of the game reads
+    public int Width { get; private set; }
+    public int Height { get; private set; }
+    public ObstacleData Data => dataObstacle;
 
-    // Collecting/storing the tiles 
-    public Dictionary<Vector2Int,Tile> tiles;
+    // Grid cells by coordinate, shared with the pathfinder and the battle director
+    public Dictionary<Vector2Int, Tile> tiles;
 
-    void Start()
+    public IEnumerable<Tile> AllTiles => tiles.Values;
+
+    private Transform tilesContainer;
+    private Transform obstaclesContainer;
+    private Tile hoveredTile;
+
+    private void Awake()
     {
-        if (dataObstacle != null)
+        Instance = this;
+        BuildLevel();
+    }
+
+    private void BuildLevel()
+    {
+        if (dataObstacle == null)
         {
-            width = dataObstacle.gridWidth;
-            height = dataObstacle.gridHeight;
+            Debug.LogError("[GridManager] No ObstacleData assigned, falling back to an empty 8x8 board.", this);
+            Width = 8;
+            Height = 8;
         }
-        GenerateGrid(); // Calling the func to spawn grid
-        SpawnObstacles(); // Calling the func to spawn obsctacles
-        CameraAdjust(); // Calling the func to adjust camera location based on grid  
-        lightAdjust(); //Calling the func to adjust light intensity
-        AdjustBoardBase(); //Calling the func to Adjust back board Size
+        else
+        {
+            Width = Mathf.Max(1, dataObstacle.gridWidth);
+            Height = Mathf.Max(1, dataObstacle.gridHeight);
+        }
+
+        GenerateGrid();
+        SpawnObstacles();
+        AdjustCamera();
+        AdjustLight();
+        AdjustBoardBase();
     }
 
-    //Function to adjust wooden board size
-    private void AdjustBoardBase()
+    // ---------------------------------------------------------------- construction
+
+    private void GenerateGrid()
     {
-        if (boardBase == null) return;
+        tiles = new Dictionary<Vector2Int, Tile>();
 
-        float centerX = (width - 1) / 2f;
-        float centerZ = (height - 1) / 2f;
-
-        // Center under the grid and add a 0.4 border padding
-        boardBase.position = new Vector3(centerX, -0.5f, centerZ);
-        boardBase.localScale = new Vector3(width + 0.4f, 1f, height + 0.4f);
-    }
-    //Function to spawn/generate the grid using x and z axis
-    void GenerateGrid()
-    {
-        tiles= new Dictionary<Vector2Int, Tile>();
-
-        // Grouping the tiles together 
+        // Group the tiles so the hierarchy stays readable at runtime
         tilesContainer = new GameObject("Tiles Container").transform;
         tilesContainer.SetParent(transform);
 
-        for(int x =0 ; x < width ; x++)
+        for (int x = 0; x < Width; x++)
         {
-            for(int z =0 ; z < height ; z++)
+            for (int z = 0; z < Height; z++)
             {
-                // Spawning the tiles
-                var SpawnedTile = Instantiate(tile , new Vector3(x,0,z), Quaternion.identity
-                ,tilesContainer);
+                Tile spawnedTile = Instantiate(tile, new Vector3(x, 0f, z), Quaternion.identity, tilesContainer);
+                spawnedTile.name = $"x:{x},z:{z}";
 
-                // Naming the Tiles
-                SpawnedTile.name = $"x:{x},z:{z}";
+                // Grid coordinates drive the Manhattan heuristic
+                spawnedTile.gridX = x;
+                spawnedTile.gridZ = z;
 
-                // For Pathfinding grid
-                SpawnedTile.gridX = x;
-                SpawnedTile.gridZ = z;
+                // Checkerboard pattern from index parity
+                bool offsetColour = (x % 2 == 0 && z % 2 != 0) || (x % 2 != 0 && z % 2 == 0);
+                spawnedTile.Init(offsetColour);
 
-                // Creating the checkerboard pattern for the tiles
-                var offset = (x%2==0&&z%2!= 0) || (x%2!=0 &&z%2==0); 
-                SpawnedTile.Init(offset);
-
-                //Storing the spawned tiles
-                tiles[new Vector2Int(x,z)] = SpawnedTile;
+                tiles[new Vector2Int(x, z)] = spawnedTile;
             }
-            
-        }   
-            
-}
-
-
-    // Collecting the tile from the current position
-    public Tile GetTileAtPosition(Vector2Int pos)
-    {
-        if (tiles.TryGetValue(pos , out var tile))
-        {
-            return tile;
         }
 
-
-        return null;
-        
+        // The template doubles as a visible tile in the scene; hide it so it does not
+        // z-fight with the cell it inspired
+        if (tile != null)
+        {
+            tile.gameObject.SetActive(false);
+        }
     }
 
-
-     
-
-    private Tile lastSelectedTile;
-
-    void Update()
+    private void SpawnObstacles()
     {
-        // safety for no/unassigned camera
-        if (Mouse.current==null || Camera.main == null) return; 
+        if (dataObstacle == null || obstacle == null)
+        {
+            return;
+        }
 
-        // Click and then the player moves to that tile input code
-        
-        //Raycast based mouse input detectection for tile highlighting
+        obstaclesContainer = new GameObject("Obstacles Container").transform;
+        obstaclesContainer.SetParent(transform);
+
+        // Never block a tile a unit is meant to deploy on
+        HashSet<Vector2Int> reserved = new HashSet<Vector2Int>();
+        foreach (UnitSpawn spawn in dataObstacle.playerSpawns)
+        {
+            reserved.Add(spawn.position);
+        }
+
+        foreach (UnitSpawn spawn in dataObstacle.enemySpawns)
+        {
+            reserved.Add(spawn.position);
+        }
+
+        HashSet<Vector2Int> placed = new HashSet<Vector2Int>();
+
+        foreach (Vector2Int coordinate in dataObstacle.Obstacle)
+        {
+            if (reserved.Contains(coordinate))
+            {
+                Debug.LogWarning($"[GridManager] Obstacle at {coordinate} overlaps a unit spawn and was skipped.", this);
+                continue;
+            }
+
+            if (!placed.Add(coordinate))
+            {
+                continue;
+            }
+
+            if (tiles.TryGetValue(coordinate, out Tile target))
+            {
+                // Spawn slightly above the tile so the model sits on it instead of inside it
+                Vector3 spawnPosition = target.transform.position + new Vector3(0f, 0.1f, 0f);
+                Instantiate(obstacle, spawnPosition, Quaternion.identity, obstaclesContainer);
+
+                target.isWalkable = false;
+            }
+            else
+            {
+                Debug.LogWarning($"[GridManager] Obstacle at {coordinate} is outside the board and was skipped.", this);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- queries
+
+    public Tile GetTileAtPosition(Vector2Int position)
+    {
+        return tiles != null && tiles.TryGetValue(position, out Tile found) ? found : null;
+    }
+
+    /// <summary>Clears every movement/attack overlay (used between selections and turns).</summary>
+    public void ClearOverlays()
+    {
+        if (tiles == null)
+        {
+            return;
+        }
+
+        foreach (Tile cell in tiles.Values)
+        {
+            cell.SetOverlay(TileOverlay.None);
+        }
+    }
+
+    // ---------------------------------------------------------------- input
+
+    private void Update()
+    {
+        // Safety for no mouse device or no main camera
+        if (Mouse.current == null || Camera.main == null || tiles == null)
+        {
+            return;
+        }
+
         Plane groundPlane = new Plane(Vector3.up, new Vector3(0f, tileSurfaceY, 0f));
         Ray ray = Camera.main.ScreenPointToRay(Mouse.current.position.ReadValue());
 
@@ -154,122 +200,103 @@ public class GridManager : MonoBehaviour
         {
             Vector3 hitPoint = ray.GetPoint(enter);
 
-            // FloorToInt(pos + 0.5f) means uniform centered tile :[-0.5,0.5) to0
+            // FloorToInt(position + 0.5) maps [-0.5, 0.5) onto the centred tile index
             int targetX = Mathf.FloorToInt(hitPoint.x + 0.5f);
             int targetZ = Mathf.FloorToInt(hitPoint.z + 0.5f);
 
-            // to confirm coordinates are within valid grid bounds
-            if (targetX >= 0 && targetX < width && targetZ >= 0 && targetZ < height)
+            if (targetX >= 0 && targetX < Width && targetZ >= 0 && targetZ < Height)
             {
-                Tile selectedTile = GetTileAtPosition(new Vector2Int(targetX, targetZ));
-
-                if (selectedTile != null)
+                Tile selected = GetTileAtPosition(new Vector2Int(targetX, targetZ));
+                if (selected != null)
                 {
-                    if (lastSelectedTile != null && lastSelectedTile != selectedTile)
+                    if (hoveredTile != null && hoveredTile != selected)
                     {
-                        lastSelectedTile.ToggleHighlight(false);
+                        hoveredTile.SetHover(false);
                     }
 
-                    selectedTile.ToggleHighlight(true);
-                    lastSelectedTile = selectedTile;
+                    selected.SetHover(true);
+                    hoveredTile = selected;
 
-                    coordinatesText.text =$"X: {selectedTile.gridX}  |  Z: {selectedTile.gridZ}";
-                }
-
-                // Click to execute move via TurnManager
-                if (Mouse.current.leftButton.wasPressedThisFrame && lastSelectedTile != null && lastSelectedTile.isWalkable)
-                {
-                    if (TurnManager.Instance != null && TurnManager.Instance.CanPlayerAct)
+                    if (coordinatesText != null)
                     {
-                        Pathfinding pathfinder = new Pathfinding(tiles);
-                        List<Tile> path = pathfinder.FindPath(player.currentX, player.currentZ, lastSelectedTile.gridX, lastSelectedTile.gridZ);
-
-                        if (path != null)
-                        {
-                            TurnManager.Instance.PlayerMove(path);
-                        }
+                        coordinatesText.text = $"X: {selected.gridX}  |  Z: {selected.gridZ}";
                     }
+
+                    // Clicks that land on the HUD belong to the HUD, not the board
+                    if (Mouse.current.leftButton.wasPressedThisFrame && !PointerOverUI())
+                    {
+                        TurnManager.Instance?.HandleTileClicked(selected);
+                    }
+
+                    return;
                 }
             }
-            else if (lastSelectedTile != null)
-            {
-                lastSelectedTile.ToggleHighlight(false);
-                lastSelectedTile = null;
-            }
         }
-        
-        else if (lastSelectedTile != null)
-        {   
-            // Turning the highlight off when the cursor is not on the grid
-            lastSelectedTile.ToggleHighlight(false);
-            lastSelectedTile = null;
 
-        }
-    }
-
-    void SpawnObstacles()
-    {
-        obstaclesContainer = new GameObject("Obstacles Container").transform;
-        obstaclesContainer.SetParent(transform);
-
-        foreach(Vector2Int coordinate in dataObstacle.Obstacle)
+        // Cursor left the board (or missed the plane): drop the hover highlight
+        if (hoveredTile != null)
         {
-            if (tiles.TryGetValue(coordinate, out  Tile  tile))
-            {
-                //spawning on top of the tile not inside so using y = 0.1
-                Vector3 spawnPosition = tile.transform.position + new Vector3(0,0.1f,0);
-                Instantiate(obstacle , spawnPosition , Quaternion.identity
-                , obstaclesContainer);
-
-                // Marking the tile as an obstacle
-                tile.isWalkable = false;
-
-                
-            }
+            hoveredTile.SetHover(false);
+            hoveredTile = null;
         }
     }
 
-
-    private void CameraAdjust()
+    private static bool PointerOverUI()
     {
-        // Finding the centre of the Grid
-        float CentreX = (float)dataObstacle.gridWidth/2f-0.5f;
-        float CentreZ = (float)dataObstacle.gridHeight/2f-0.5f;
+        EventSystem events = EventSystem.current;
+        return events != null && events.IsPointerOverGameObject();
+    }
 
-        // Isometric View 
-        Camera.main.transform.rotation= Quaternion.Euler(30f,45f,0f);
+    // ---------------------------------------------------------------- presentation
 
-        //Camera Pos.
-        float dist = 20f;
-        Vector3 campos = new Vector3(CentreX-dist-offset,dist, CentreZ-dist-offset);
-        
-        // aspect ratio so tall 5x11 grids fit on screen
-        float diagonal = (width + height) * 0.7071f;
-        float aspect = (float)Screen.width / Screen.height;
-        float requiredSize = (diagonal / 2f) + 1f;
+    private void AdjustCamera()
+    {
+        // Centre of the grid
+        float centreX = Width / 2f - 0.5f;
+        float centreZ = Height / 2f - 0.5f;
 
-        Camera.main.transform.position = campos;
+        // Fixed isometric framing
+        Camera.main.transform.rotation = Quaternion.Euler(30f, 45f, 0f);
+
+        const float distance = 20f;
+        Camera.main.transform.position = new Vector3(centreX - distance - offset, distance, centreZ - distance - offset);
+
+        // Fit the rotated footprint, including the aspect ratio so tall grids stay on screen.
+        // The extra margin keeps the outer tiles clear of the HUD panels.
+        float diagonal = (Width + Height) * 0.7071f;
+        float aspect = (float)Screen.width / Mathf.Max(1, Screen.height);
+        float requiredSize = diagonal / 2f + 1.5f;
+
         Camera.main.orthographic = true;
-        Camera.main.orthographicSize = Mathf.Max(requiredSize,requiredSize/aspect);
-        
-
+        Camera.main.orthographicSize = Mathf.Max(requiredSize, requiredSize / aspect) * 1.05f;
     }
 
-    private void lightAdjust()
+    private void AdjustLight()
     {
-        // Finding the centre of the Grid
-        float CentreX = (float)dataObstacle.gridWidth/2f-0.5f;
-        float CentreZ = (float)dataObstacle.gridHeight/2f-0.5f;
+        if (boardLight == null)
+        {
+            return;
+        }
 
-        // Isometric View 
-        boardLight.transform.position= new Vector3(CentreX , boardLight.transform.position.y, 
-        CentreZ);
+        float centreX = Width / 2f - 0.5f;
+        float centreZ = Height / 2f - 0.5f;
 
-        float maxSize = Mathf.Max(dataObstacle.gridWidth, dataObstacle.gridHeight);
+        boardLight.transform.position = new Vector3(centreX, boardLight.transform.position.y, centreZ);
 
-        //Camera Pos.
+        // Flux scales with board area so bigger boards do not get dimmer
+        float maxSize = Mathf.Max(Width, Height);
         boardLight.intensity = maxSize * intensityPerTile;
-        
     }
 
+    private void AdjustBoardBase()
+    {
+        if (boardBase == null)
+        {
+            return;
+        }
+
+        // Centre the plinth under the grid and add a small border on every side
+        boardBase.position = new Vector3(Width / 2f - 0.5f, -0.5f, Height / 2f - 0.5f);
+        boardBase.localScale = new Vector3(Width + 0.4f, 1f, Height + 0.4f);
+    }
 }
