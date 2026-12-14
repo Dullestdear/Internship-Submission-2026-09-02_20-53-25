@@ -102,6 +102,7 @@ public partial class ShiftMission
 
     void OnDestroy()
     {
+        foreach(var asset in yardAssets) Destroy(asset);
         foreach(var casing in casings.Values) Destroy(casing);
         if (titleFade) Destroy(titleFade);
         if (whitePulse) Destroy(whitePulse);

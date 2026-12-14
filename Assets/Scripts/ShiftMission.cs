@@ -48,12 +48,6 @@ public partial class ShiftMission : MonoBehaviour
         enemy.gameObject.SetActive(false);
         view.backgroundColor = new Color(.035f,.055f,.065f);
         view.transform.position = new Vector3((grid.Width-1)*.5f,.48f,(grid.Height-1)*.5f) - view.transform.forward * (grid.Width+grid.Height);
-        // Share two surface materials across the board. Keep hazard paint separate.
-        var source=grid.GetTileAtPosition(Vector2Int.zero).GetComponent<Renderer>().sharedMaterial;
-        var even=new Material(source) { name="Slate",color=new Color(.32f,.39f,.4f) };
-        var odd=new Material(source) { name="Asphalt",color=new Color(.235f,.29f,.31f) };
-        foreach (var tile in grid.AllTiles)
-            tile.GetComponent<Renderer>().sharedMaterial=(tile.gridX+tile.gridZ)%2==0 ? even : odd;
         PrepareFeedback();
         DressYard();
         NewRun();
@@ -65,68 +59,6 @@ public partial class ShiftMission : MonoBehaviour
         }
     }
 
-    // Use the board material so these details share the existing URP shader.
-    void DressYard()
-    {
-        var root=new GameObject("Quarantine perimeter").transform;
-        var source=grid.GetTileAtPosition(Vector2Int.zero).GetComponent<Renderer>().sharedMaterial;
-        Material Paint(Color color)
-        {
-            var m=new Material(source) {color=color};
-            return m;
-        }
-        var dark=Paint(new Color(.09f,.12f,.12f));
-        var yellow=Paint(new Color(.93f,.56f,.1f));
-        var white=Paint(new Color(.65f,.65f,.56f));
-        var red=Paint(new Color(.87f,.13f,.04f));
-        var stain=Paint(new Color(.25f,.058f,.04f));
-        void Part(Vector3 position,Vector3 size,Material mat,float yaw=0)
-        {
-            var g=GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Destroy(g.GetComponent<Collider>());
-            g.transform.SetParent(root);
-            g.transform.position=position;
-            g.transform.localScale=size;
-            g.transform.rotation=Quaternion.Euler(0,yaw,0);
-            g.GetComponent<Renderer>().sharedMaterial=mat;
-        }
-        foreach(float e in new[]{-.6f,grid.Width-.4f})
-        {
-            for(int i=0;i<grid.Width*2;i++)
-            {
-                float p=i*.5f-.25f;
-                Part(new(e,.06f,p),new(.17f,.14f,.48f),i%2==0?dark:yellow);
-                Part(new(p,.06f,e),new(.48f,.14f,.17f),i%2==0?dark:yellow);
-            }
-            foreach(float z in new[]{-.6f,grid.Width-.4f})
-            {
-                Part(new(e,.34f,z),new(.25f,.7f,.25f),dark);
-                Part(new(e,.67f,z),new(.28f,.12f,.28f),white);
-                Part(new(e,.81f,z),new(.21f,.17f,.21f),red);
-                var beacon=new GameObject("Warning light").AddComponent<Light>();
-                beacon.transform.SetParent(root);
-                beacon.transform.position=new(e,1,z);
-                beacon.color=new Color(1,.18f,.045f);
-                beacon.range=3;
-                beacon.intensity=3;
-            }
-        }
-        for(int i=0;i<grid.Width;i++)
-        {
-            Part(new(Center.x-.5f,.054f,i),new(.048f,.006f,.52f),white);
-            Part(new(i,.054f,Center.y+.51f),new(.68f,.006f,.045f),yellow);
-        }
-        var random=new System.Random(907);
-        for(int i=0;i<7;i++)
-        {
-            var p=new Vector3(random.Next(1,grid.Width-1),.056f,random.Next(1,grid.Width-1));
-            for(int j=0;j<6;j++)
-            {
-                float w=.26f/(j+1);
-                Part(p+new Vector3(random.Next(-3,4)*.1f,j*.001f,random.Next(-3,4)*.08f),new(w,.005f,w*1.4f),stain,random.Next(90));
-            }
-        }
-    }
     void Despawn(Actor a)
     {
         if (a==null || !a.body) return;
