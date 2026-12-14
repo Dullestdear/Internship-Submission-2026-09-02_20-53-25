@@ -43,8 +43,8 @@ public partial class ShiftMission
             renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows=false;
         }
-        Orb(-.105f,new Vector3(.115f,.115f,.36f),bulletMaterial);
-        Orb(.025f,Vector3.one*.155f,coreMaterial);
+        Orb(-.17f,new Vector3(.048f,.048f,.51f),bulletMaterial);
+        Orb(.012f,new Vector3(.075f,.075f,.24f),coreMaterial);
         return new Bullet { visual=root };
     }
 
@@ -73,7 +73,6 @@ public partial class ShiftMission
                 if (!z.Alive || Dist(z.Pos,shooter.Pos)!=1) continue;
                 var toward=z.body.transform.position-root.position;
                 if (Vector3.Dot(root.forward,toward.normalized)<.45f) continue;
-                Burst(z.body.transform.position+Vector3.up*.8f);
                 z.body.TakeDamage(2+2*Rank(Perk.Brawler));
                 return;
             }
@@ -130,7 +129,6 @@ public partial class ShiftMission
             bullet.visual.position=next;
             if (hit!=null)
             {
-                Burst(next);
                 hit.body.TakeDamage(Damage);
                 int shock=Rank(Perk.Pulse);
                 if (shock>0)

@@ -56,7 +56,8 @@ public partial class ShiftMission
         if (bullets[0].visual.position!=frozen) { Failed("paused flight"); yield break; }
         Pause();
         for (int i=0;i<35 && bullets.Count>0;i++) yield return null;
-        if (target.art.parts[0].skin.sharedMaterial!=redPulse || zombies[1].art.parts[0].skin.sharedMaterial==redPulse)
+        if (!infectedDeath || target.art.parts[0].skin.sharedMaterial!=target.art.parts[0].flash[0] ||
+            zombies[1].art.parts[0].skin.sharedMaterial!=zombies[1].art.parts[0].normal[0])
         { Failed("isolated damage flash"); yield break; }
         yield return new WaitForSeconds(.25f);
         if (target.art.parts[0].skin.sharedMaterial!=target.art.parts[0].normal[0])

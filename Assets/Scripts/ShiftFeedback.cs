@@ -6,7 +6,7 @@ public partial class ShiftMission
     [Header("Shot feedback")]
     [SerializeField, Range(0, .2f)] float recoilStrength=.095f;
     const float FlashDuration=.075f, RecoilDuration=.13f;
-    Material whitePulse, redPulse;
+    Material whitePulse;
     Mesh flareMesh;
     Transform flare;
     Light flareLight;
@@ -21,7 +21,6 @@ public partial class ShiftMission
         cameraRotation=view.transform.rotation;
         var shader=Shader.Find("Universal Render Pipeline/Unlit");
         whitePulse=new Material(shader) { color=Color.white };
-        redPulse=new Material(shader) { color=new Color(1.25f,.035f,.015f) };
     }
 
     void Pulse(CharacterArt art,float duration)

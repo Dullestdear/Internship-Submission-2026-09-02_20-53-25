@@ -9,7 +9,7 @@ public partial class ShiftMission
     [SerializeField] AnimationClip soldierIdle, soldierRun, soldierShot;
     [Header("Supercyan / Zombie Sample")]
     [SerializeField] GameObject zombieModel;
-    [SerializeField] AnimationClip infectedIdle, infectedWalk, infectedAttack;
+    [SerializeField] AnimationClip infectedIdle, infectedWalk, infectedAttack, infectedDeath;
 
     readonly Dictionary<(Material,Kind),Material> infectedMaterials = new();
 
@@ -20,7 +20,8 @@ public partial class ShiftMission
         public Vector3 Tip => muzzle.position;
         public float kick, elapsed;
         public AnimationClip clip;
-        public float restoreAt;
+        public float restoreAt, hitTime=float.NegativeInfinity;
+        public Vector3 hitDirection;
         public readonly List<(Renderer skin,Material[] normal,Material[] flash)> parts=new();
     }
 
@@ -64,7 +65,7 @@ public partial class ShiftMission
         foreach (var skin in model.GetComponentsInChildren<Renderer>())
         {
             var normal=skin.sharedMaterials;
-            art.parts.Add((skin,normal,Enumerable.Repeat(playerModel ? whitePulse : redPulse,normal.Length).ToArray()));
+            art.parts.Add((skin,normal,normal.Select(m=>playerModel ? whitePulse : Bruised(m)).ToArray()));
         }
         Sample(art,playerModel);
         return art;
@@ -98,6 +99,7 @@ public partial class ShiftMission
         }
         else art.elapsed%=next.length;
         Sample(art,survivor);
+        if(!survivor) Flinch(art);
     }
 
     void OnDestroy()
@@ -106,7 +108,7 @@ public partial class ShiftMission
         foreach(var casing in casings.Values) Destroy(casing);
         if (titleFade) Destroy(titleFade);
         if (whitePulse) Destroy(whitePulse);
-        if (redPulse) Destroy(redPulse);
+        foreach(var mat in bruised.Values) Destroy(mat);
         if (flareMesh) Destroy(flareMesh);
         if (bulletMaterial) Destroy(bulletMaterial);
         if (coreMaterial) Destroy(coreMaterial);

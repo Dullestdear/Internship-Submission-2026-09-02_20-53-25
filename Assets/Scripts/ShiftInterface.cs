@@ -11,9 +11,6 @@ public partial class ShiftMission
     float H=>Screen.height/Scale;
     GUIStyle style;
     int buttonFrame=-1;
-    Vector3 blast;
-    float blastEnd;
-    void Burst(Vector3 center) { blast=center; blastEnd=Time.time+.32f; }
     Vector2 Ui(Vector2 p)=>new(p.x/Scale,H-p.y/Scale);
     Vector2 Project(Vector3 p)=>Ui(view.WorldToScreenPoint(p));
     Vector2 Pointer=>Mouse.current==null ? Vector2.zero : Ui(Mouse.current.position.ReadValue());
@@ -77,15 +74,11 @@ public partial class ShiftMission
         var playerMark=Project(shooter.body.transform.position+Vector3.up*2.05f);
         Line(playerMark+new Vector2(-6,-4),playerMark,3,Mint);
         Line(playerMark+new Vector2(6,-4),playerMark,3,Mint);
-        if(Time.time<blastEnd)
+        if(Time.time<injuryEnd)
         {
-            float r=(1-(blastEnd-Time.time)/.32f)*29;
-            Vector2 p=Project(blast);
-            for(int i=0;i<18;i++)
-            {
-                var v=new Vector2(Mathf.Cos(i*.349f),Mathf.Sin(i*.349f)*.6f);
-                Line(p+v*r*.52f,p+v*r,2,Gold);
-            }
+            var tint=new Color(.72f,.09f,.03f,(injuryEnd-Time.time)*1.8f);
+            Fill(new(0,0,7,H),tint);
+            Fill(new(W-7,0,7,H),tint);
         }
         ConsoleHud();
         if(warmup>0)

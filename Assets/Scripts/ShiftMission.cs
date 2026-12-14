@@ -50,6 +50,7 @@ public partial class ShiftMission : MonoBehaviour
         view.transform.position = new Vector3((grid.Width-1)*.5f,.48f,(grid.Height-1)*.5f) - view.transform.forward * (grid.Width+grid.Height);
         PrepareFeedback();
         DressYard();
+        Atmosphere();
         NewRun();
         if (!Application.isEditor && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-shiftSmoke") >= 0)
         {
@@ -81,7 +82,7 @@ public partial class ShiftMission : MonoBehaviour
         aiming = false;
         fireDelay = noticeTime = wave = kills = 0;
         ClearBullets();
-        blastEnd = 0;
+        ClearFalls();
         shooter=Spawn(Kind.Soldier,Center);
         NextWave();
     }
@@ -105,7 +106,7 @@ public partial class ShiftMission : MonoBehaviour
         unit.transform.localScale = Vector3.one * (kind==Kind.Tank ? 1.3f : kind==Kind.Runner ? .96f : 1.1f);
         unit.transform.rotation = Quaternion.Euler(0, friend ? 45 : 225, 0);
         var art=CreateArt(unit.transform,kind);
-        if (!friend) unit.OnDamaged+=_=>Pulse(art,.11f);
+        unit.OnDamaged+=body=>React(body,art,friend);
         return new Actor { body=unit, kind=kind, art=art, cooldown=.08f * zombies.Count };
     }
 
@@ -152,6 +153,7 @@ public partial class ShiftMission : MonoBehaviour
         // Resolve input with the unshaken camera before LateUpdate adds recoil.
         view.transform.SetPositionAndRotation(cameraHome,cameraRotation);
         RestorePulses();
+        Flicker();
         float diagonal=(grid.Width+grid.Height)*.707107f;
         view.orthographicSize=Mathf.Max(diagonal*.34f+.85f,(diagonal*.5f+1.1f)/view.aspect);
         if (phase==Phase.Brief) { TitleCamera(); return; }
@@ -289,7 +291,6 @@ public partial class ShiftMission : MonoBehaviour
         {
             Face(z,shooter.body.transform.position);
             z.art.kick=1;
-            Burst(shooter.body.transform.position+Vector3.up*.8f);
             int absorbed=Mathf.Min(armor,z.body.AttackDamage);
             armor-=absorbed;
             shooter.body.TakeDamage(z.body.AttackDamage-absorbed);

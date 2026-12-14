@@ -131,12 +131,12 @@ public partial class ShiftMission
             if(!batches.TryGetValue(mat,out var batch)) batches[mat]=batch=new();
             batch.Add(new CombineInstance {mesh=box,transform=Matrix4x4.TRS(pos,rot.w==0 && rot.y==0 ? Quaternion.identity : rot,scale)});
         }
-        void LightAt(Vector3 p,Color tint,float power,float range)
+        Light LightAt(Vector3 p,Color tint,float power,float range)
         {
             var l=new GameObject("Perimeter glow").AddComponent<Light>();
             l.transform.SetParent(root);
             l.transform.position=p;
-            l.color=tint; l.range=range; l.intensity=power;
+            l.color=tint; l.range=range; l.intensity=power; return l;
         }
         Part(new(mid,-1.25f,mid),new(78,.3f,78),dark);
         var rand=new System.Random(907);
@@ -209,7 +209,7 @@ public partial class ShiftMission
                 Block(pole,3.32f,1.5f,1.28f,.53f,.38f,dark);
                 for(int j=-1;j<=1;j+=2)
                     Block(pole+j*.31f,3.32f,1.29f,.52f,.29f,.05f,tube);
-                LightAt(P(pole,2.6f,.25f),new Color(.46f,.78f,1),22,6);
+                floods[side]=LightAt(P(pole,2.6f,.25f),new Color(.46f,.78f,1),22,6);
             }
             for(int j=-1;j<=1;j+=2)
             {

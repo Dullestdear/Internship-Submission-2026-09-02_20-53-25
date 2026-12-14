@@ -1100,6 +1100,7 @@ MonoBehaviour:
   soldierRun: {fileID: 7400000, guid: fdd69d5c051635949809bed0ea5cd4af, type: 3}
   soldierShot: {fileID: 7400000, guid: 9f53ab04fc057a8448d43ff8001f3d2f, type: 3}
   soldierModel: {fileID: 4945628578945778303, guid: b0d15748d7c36be4da7224de0a215c55, type: 3}
+  infectedDeath: {fileID: 7400000, guid: ec13975053ac9b04ba71483c47d8eed6, type: 3}
   infectedAttack: {fileID: 7400000, guid: 31c1a2a498086974eaa9d10c7f42d24d, type: 3}
   infectedIdle: {fileID: 7400000, guid: 0aaab721d87c3d84daddd7c7a85d44fd, type: 3}
   infectedWalk: {fileID: 7400000, guid: 834e65f16fa33e54da306a0c84cb2df6, type: 3}
