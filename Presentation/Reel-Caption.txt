@@ -1,0 +1,5 @@
+I gave players one step per wave in my zombie game. Then I made them choose between more ammo, harder hits, and an extra step. 🧟
+
+Which would you pick — 1, 2 or 3? 👇
+
+#ShiftOfTheDead #GameDesign #IndieDev #Unity3D

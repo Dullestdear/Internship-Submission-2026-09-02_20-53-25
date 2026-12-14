@@ -42,7 +42,7 @@ public readonly struct UnitStats
     public readonly int AttackRange;
     public readonly Color Tint;
 
-    private UnitStats(string label, int health, int damage, int moveRange, int attackRange, Color tint)
+    internal UnitStats(string label, int health, int damage, int moveRange, int attackRange, Color tint)
     {
         Label = label;
         Health = health;

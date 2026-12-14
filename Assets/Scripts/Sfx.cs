@@ -10,7 +10,8 @@ public enum SfxId
     Victory,
     Defeat,
     Click,
-    Invalid
+    Invalid,
+    Shot
 }
 
 // Tiny procedural sound bank: every clip is synthesised at runtime, so the game ships
@@ -72,6 +73,8 @@ public static class Sfx
                 return Sequence("sfx_victory", new[] { 523f, 659f, 784f, 1046f }, 0.13f, 0.45f);
             case SfxId.Defeat:
                 return Sequence("sfx_defeat", new[] { 294f, 233f, 175f }, 0.22f, 0.45f);
+            case SfxId.Shot:
+                return Tone("sfx_shot", .085f, 620f, 48f, .65f, Wave.Square);
             case SfxId.Click:
                 return Tone("sfx_click", 0.04f, 880f, 880f, 0.35f, Wave.Sine);
             default:

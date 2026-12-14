@@ -60,7 +60,7 @@ public abstract class Unit : MonoBehaviour
     public bool CanAttack => IsAlive && !HasAttacked && !IsBusy;
 
     /// <summary>Applies archetype stats and paints the model in the team colour.</summary>
-    public void Configure(UnitStats stats, Team side, Vector2Int spawn)
+    public void Configure(UnitStats stats, Team side, Vector2Int spawn, bool useDefaultVisuals = true)
     {
         displayName = stats.Label;
         team = side;
@@ -74,6 +74,7 @@ public abstract class Unit : MonoBehaviour
         currentZ = spawn.y;
         transform.name = $"{side} {stats.Label}";
 
+        if (!useDefaultVisuals) return;
         Tint(stats.Tint);
 
         pips = HealthPips.Attach(this);
