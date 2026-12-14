@@ -3,9 +3,9 @@ using UnityEngine.InputSystem;
 
 public partial class ShiftMission
 {
-    static readonly Color Ink=new(.038f,.059f,.066f,.97f), Slate=new(.105f,.15f,.16f),
-        Bone=new(.91f,.91f,.82f), Rust=new(1,.36f,.19f), Gold=new(1,.74f,.27f),
-        Mint=new(.39f,.94f,.81f), Muted=new(.63f,.71f,.69f);
+    static readonly Color Ink=new(.055f,.059f,.049f,1), Slate=new(.16f,.16f,.137f),
+        Bone=new(.91f,.91f,.82f), Rust=new(1,.34f,.16f), Gold=new(1,.68f,.17f),
+        Mint=new(.68f,.84f,.45f), Muted=new(.76f,.74f,.62f);
     float Scale=>Mathf.Min(Screen.width/1280f,Screen.height/720f);
     float W=>Screen.width/Scale;
     float H=>Screen.height/Scale;
@@ -33,7 +33,11 @@ public partial class ShiftMission
     bool Button(Rect r,string text,bool primary=false)
     {
         bool over=r.Contains(Pointer);
-        Fill(r,over ? Bone : primary ? Gold : Slate);
+        Socket(r);
+        var face=over ? Bone : primary ? Gold : Steel;
+        Fill(new(r.x+3,r.y+3,r.width-6,r.height-8),face);
+        Fill(new(r.x+3,r.y+3,r.width-6,2),Color.Lerp(face,Color.white,.4f));
+        Fill(new(r.x+4,r.yMax-7,r.width-8,2),Color.Lerp(face,Ink,.5f));
         Text(r,text,15,over || primary ? Ink : Bone,TextAnchor.MiddleCenter);
         if(!over || Mouse.current==null || !Mouse.current.leftButton.wasPressedThisFrame ||
             buttonFrame==Time.frameCount) return false;
@@ -83,44 +87,20 @@ public partial class ShiftMission
                 Line(p+v*r*.52f,p+v*r,2,Gold);
             }
         }
-        Fill(new(0,0,W,65),Ink);
-        Fill(new(0,64,W,1),Slate);
-        Stripes(24,20,Rust);
-        Heading(new(68,10,310,44),"SHIFT OF THE DEAD",21,Bone);
-        Metric(W/2-274,10,"WAVE",wave.ToString("00"),Gold);
-        Metric(W/2-126,10,"INFECTED",zombies.Count.ToString("00"),Rust);
-        Metric(W/2+22,10,"ELIMINATED",kills.ToString("00"),Bone);
-        Metric(W/2+182,10,"UPGRADES",(wave-1).ToString("00"),Mint);
-        if(Button(new(W-158,13,134,38),"ESC    PAUSE")) { Pause(); return; }
-
+        ConsoleHud();
         if(warmup>0)
         {
-            float remaining=warmup/3;
-            float width=360*Mathf.SmoothStep(0,1,Mathf.Min(3-warmup,warmup)*5);
-            Fill(new(W/2-width/2,65,width,4),Gold);
-            // Keep the countdown above the playable area, including the north spawn.
-            float y=76-10*Mathf.Pow(remaining,12);
-            Fill(new(W/2-154,y,308,35),Ink);
-            Heading(new(W/2-151,y,302,35),$"WAVE {wave:00}   /   BREACH IN {Mathf.CeilToInt(warmup)}",18,Gold,Mid);
-            Fill(new(W/2-154,y+35,308*remaining,2),Gold);
+            float left=W/2-405;
+            Socket(new(left,80,210,34));
+            Heading(new(left,80,210,32),$"BREACH IN {Mathf.CeilToInt(warmup)}",17,Gold,Mid);
+            Fill(new(left,110,210*warmup/3,3),Gold);
         }
         if(noticeTime>0)
         {
-            Fill(new(22,78,328,31),Ink);
-            Text(new(34,78,310,31),notice,14,Mint);
+            Fill(new(W/2+195,80,328,31),Ink);
+            Text(new(W/2+207,80,310,31),notice,14,Mint);
         }
 
-        Fill(new(0,H-84,W,84),Ink);
-        Fill(new(0,H-84,W,1),Slate);
-        var body=shooter.body;
-        Meter(24,"HEALTH",body.Health,body.MaxHealth,body.Health<=4 ? Rust : Mint);
-        Meter(274,"AMMO",ammo,Capacity,ammo<=4 ? Rust : Gold);
-        Metric(526,H-65,"SHIELD",armor.ToString(),Mint);
-        Metric(640,H-65,"DAMAGE",Damage.ToString(),Bone);
-        Metric(750,H-65,"SPLASH",Rank(Perk.Pulse).ToString(),Gold);
-        Metric(850,H-65,"STEPS",$"{stepsLeft}/{StepsPerWave}",stepsLeft>0 ? Mint : Muted);
-        Text(new(W-345,H-69,321,26),ammo>0 ? "FIRE    Hold arrows or aim + Space" : "SHOVE    Face an adjacent infected + Space",15,Bone,Right);
-        Text(new(W-345,H-41,321,26),stepsLeft>0 ? "MOVE    WASD   /   One tile per press" : "Steps refill next wave",14,Muted,Right);
     }
 
     [SerializeField] Font displayFont;
@@ -151,14 +131,14 @@ public partial class ShiftMission
     void Meter(float x,string label,int value,int max,Color color)
     {
         Text(new(x,H-68,100,29),label,15,Bone);
-        Heading(new(x+80,H-68,134,29),$"{value} / {max}",20,color,Right);
+        Heading(new(x+65,H-68,124,29),$"{value} / {max}",20,color,Right);
         int count=Mathf.Min(30,max);
-        float stride=216f/count;
+        float stride=191f/count;
         for(int i=0;i<count;i++)
         {
             float left=x+i*stride;
-            Fill(new(left,H-30,stride-2,12),Slate);
-            Fill(new(left,H-30,(stride-2)*Mathf.Clamp01(value*count/(float)max-i),12),color);
+            Fill(new(left,H-30,stride-2,10),Slate);
+            Fill(new(left,H-30,(stride-2)*Mathf.Clamp01(value*count/(float)max-i),10),color);
         }
     }
 
@@ -199,6 +179,11 @@ public partial class ShiftMission
             titleFade.Apply(false,true);
         }
         GUI.DrawTexture(new Rect(edge,0,192,H),titleFade);
+        Plate(new(x-44,y-44,552,660));
+        Socket(new(x-22,y-19,508,476));
+        WarningTape(x-4,y-36,10);
+        WarningTape(x+321,y-36,10);
+        WarningTape(x+158,y+588,10);
         Stripes(x+3,y+6,Rust);
         Text(new(x+48,y,410,35),"QUARANTINE YARD     /     SOLO SURVIVAL",15,Muted);
         Heading(new(x-4,y+29,490,144),"SHIFT",125,Bone);
@@ -286,9 +271,11 @@ public partial class ShiftMission
                 _=>Mint
             };
             float top=rect.y;
-            Fill(rect,over ? accent : Slate);
-            Fill(new(left+2,top+5,328,265),over ? Slate : Ink);
-            Fill(new(left,top,332,5),accent);
+            Plate(rect);
+            Socket(new(left+16,top+16,300,187));
+            WarningTape(left+112,top+6,7);
+            if(over) Fill(new(left+19,top+19,294,181),Slate);
+            Fill(new(left+32,top+212,268,48),over ? accent : Ink);
             Fill(new(left+22,top+22,34,32),accent);
             Heading(new(left+22,top+22,34,32),(i+1).ToString(),18,Ink,Mid);
             Text(new(left+132,top+22,178,32),"RANK   "+(Rank(perk)+1),14,accent,Right);
@@ -296,7 +283,7 @@ public partial class ShiftMission
             Heading(new(left,top+116,332,42),PerkName(perk).ToUpperInvariant(),23,Bone,Mid);
             Text(new(left,top+158,332,31),Effect(perk),16,Bone,Mid);
             Fill(new(left+22,top+207,288,1),over ? Muted : Slate);
-            Text(new(left,top+213,332,52),over ? "SELECT    >" : $"PRESS   {i+1}",15,accent,Mid);
+            Text(new(left,top+213,332,52),over ? "SELECT    >" : $"PRESS   {i+1}",15,over ? Ink : accent,Mid);
             if(over && Time.time>=choiceReady && Mouse.current!=null && Mouse.current.leftButton.wasPressedThisFrame)
             { Choose(i); return; }
         }
@@ -311,8 +298,11 @@ public partial class ShiftMission
         bool paused=phase==Phase.Pause;
         Color accent=paused ? Mint : Rust;
         float x=W/2-316,y=H/2-270;
-        Fill(new(x-34,y,700,540),Ink);
-        Fill(new(x-34,y,700,5),accent);
+        Plate(new(x-44,y-12,720,562));
+        Socket(new(x-22,y+8,676,380));
+        WarningTape(x+6,y-5,10);
+        WarningTape(x+480,y-5,10);
+
         Stripes(x+3,y+30,accent);
         Text(new(x+48,y+25,550,32),"SHIFT OF THE DEAD    /    "+(paused ? "CURRENT RUN" : "FINAL REPORT"),15,Muted);
         Heading(new(x,y+58,632,76),paused ? "PAUSED" : "OVERRUN",56,accent);
