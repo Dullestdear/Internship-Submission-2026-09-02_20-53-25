@@ -1100,6 +1100,27 @@ MonoBehaviour:
   soldierRun: {fileID: 7400000, guid: fdd69d5c051635949809bed0ea5cd4af, type: 3}
   soldierShot: {fileID: 7400000, guid: 9f53ab04fc057a8448d43ff8001f3d2f, type: 3}
   soldierModel: {fileID: 4945628578945778303, guid: b0d15748d7c36be4da7224de0a215c55, type: 3}
+  upgradeIcons:
+  - {fileID: 2800000, guid: 0fc496198523f3645b0cc97d79491409, type: 3}
+  - {fileID: 2800000, guid: 09ff2c9da44bcb740befe466a832c257, type: 3}
+  - {fileID: 2800000, guid: 0b7014c211fd2a24db3b8c55e59fc1b4, type: 3}
+  - {fileID: 2800000, guid: 0444d31f14457f346b517cd60ffbe6e7, type: 3}
+  - {fileID: 2800000, guid: 8726bd7b5b5457a4db5fdd9ed06d873c, type: 3}
+  - {fileID: 2800000, guid: 13c8e56a51627aa448d0117534841270, type: 3}
+  - {fileID: 2800000, guid: 6fa365c0ceed64a49836c8da6dc0fcf8, type: 3}
+  headlineFont: {fileID: 12800000, guid: 2f08cdafd929429c8482e450830f0661, type: 3}
+  statIcons:
+  - {fileID: 2800000, guid: 9bbb503ab17f97a418eb8761e63e3c52, type: 3}
+  - {fileID: 2800000, guid: d34167d5c2dd8654094aa109413b6c59, type: 3}
+  - {fileID: 2800000, guid: 8a68a819d13e75644a627b6dc7eaf628, type: 3}
+  - {fileID: 2800000, guid: 72bca99913f9f5f4a860528b7f77cce8, type: 3}
+  - {fileID: 2800000, guid: 866e60936b252c5468f0d324f3ba7ae5, type: 3}
+  - {fileID: 2800000, guid: b4047ecfa9407874c88af0996fe5951a, type: 3}
+  deathFont: {fileID: 12800000, guid: de2a7e66419fb574d8202282964aa74d, type: 3}
+  cardBase: {fileID: 2800000, guid: 418aef1c3cb346143839717c6b9de2c0, type: 3}
+  cardHot: {fileID: 2800000, guid: e413aa4ab40030241b3a6b5799560df1, type: 3}
+  pickBase: {fileID: 2800000, guid: 6f3291938625a7244b659df3339b92de, type: 3}
+  pickHot: {fileID: 2800000, guid: 464ea915702711c4ea2fae9f375cbd1b, type: 3}
   infectedDeath: {fileID: 7400000, guid: ec13975053ac9b04ba71483c47d8eed6, type: 3}
   infectedAttack: {fileID: 7400000, guid: 31c1a2a498086974eaa9d10c7f42d24d, type: 3}
   infectedIdle: {fileID: 7400000, guid: 0aaab721d87c3d84daddd7c7a85d44fd, type: 3}

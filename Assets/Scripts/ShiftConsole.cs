@@ -1,138 +1,98 @@
 using UnityEngine;
-using System.Collections.Generic;
+using UnityEngine.InputSystem;
 
 public partial class ShiftMission
 {
-    // Bake the wear once per panel shape. Keep cosmetic randomness out of the perk pool.
-    readonly Dictionary<Vector2Int,Texture2D> casings=new();
-    static readonly Color Steel=new(.27f,.27f,.225f), Edge=new(.53f,.49f,.38f);
+    Texture2D hudShade;
 
-    Texture2D Casing(int w,int h)
+    void PerkGlyph(Perk perk,float x,float y,float size,Color tint)
     {
-        var key=new Vector2Int(w,h);
-        if(casings.TryGetValue(key,out var found)) return found;
-        var tex=new Texture2D(w,h,TextureFormat.RGBA32,false)
-            { name="Salvaged steel", filterMode=FilterMode.Point, wrapMode=TextureWrapMode.Clamp };
-        var pixels=new Color32[w*h];
-        var rng=new System.Random(w*37+h);
-        int cut=Mathf.Min(16,h/4);
-        for(int y=0;y<h;y++)
-        for(int x=0;x<w;x++)
+        DrawIcon(upgradeIcons,perkLabels,(int)perk,new Rect(x,y,size,size),tint);
+    }
+
+    void HudMeter(float x,int value,int capacity,Color tint)
+    {
+        const float width=190;
+        float y=H-27;
+        Fill(new(x,y,width,5),new Color(1,1,1,.19f));
+        Fill(new(x,y,width*value/capacity,5),tint);
+        if(capacity<=32)
+            for(int i=1;i<capacity;i++) Fill(new(x+i*width/capacity,y,2,5),Color.black);
+    }
+
+    void CombatHud()
+    {
+        if(!hudShade)
         {
-            int u=Mathf.Min(x,w-x-1),v=Mathf.Min(y,h-y-1);
-            int d=Mathf.Min(Mathf.Min(u,v),u+v-cut);
-            if(d<0) continue;
-            float grain=(float)rng.NextDouble();
-            float stain=Mathf.PerlinNoise(x*.036f,y*.036f);
-            float grime=Mathf.PerlinNoise(x*.13f,y*.13f);
-            var metal=Color.Lerp(Steel,new Color(.42f,.203f,.094f),
-                Mathf.Clamp01((stain+grime*.3f-.78f)*5));
-            if(d<2) metal=Ink;
-            else if(d<5) metal=(x==u && u<=v || y==v && v<u) ? Edge : Slate;
-            else if(d==6) metal=Slate;
-            else if(d<12 && grain<.11f) metal=grain<.05f ? Edge : Ink;
-            float light=.88f+grain*.21f+grime*.19f-y*.17f/h;
-            pixels[(h-1-y)*w+x]=new Color(metal.r*light,metal.g*light,metal.b*light,1);
+            hudShade=new Texture2D(1,64,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp};
+            for(int i=0;i<64;i++)
+                hudShade.SetPixel(0,i,new Color(.006f,.011f,.016f,Mathf.SmoothStep(0,.9f,i/63f)));
+            hudShade.Apply(false,true);
+            yardAssets.Add(hudShade);
         }
-        for(int i=0;i<w*h/380;i++)
+        GUI.DrawTexture(new Rect(0,0,W,104),hudShade);
+        GUI.DrawTextureWithTexCoords(new Rect(0,H-110,W,110),hudShade,new Rect(0,1,1,-1));
+
+        float center=W*.5f;
+        StatIcon(Stat.Eliminated,30,26,23,Rust);
+        Display(new(62,15,72,44),kills.ToString("00"),24,Bone);
+        StatIcon(Stat.Upgrades,128,26,22,Gold);
+        Display(new(159,15,80,44),(wave-1).ToString("00"),24,Bone);
+
+        Display(new(center-150,8,300,44),$"WAVE {wave:00}",29,Bone,Mid);
+        bool waiting=warmup>0;
+        float fraction=waiting ? warmup/3 : zombies.Count/(float)Mathf.Min(24,3+wave);
+        Fill(new(center-80,54,160,3),Slate);
+        Fill(new(center-80,54,160*fraction,3),waiting ? Gold : Rust);
+        Text(new(center-155,60,310,20),waiting ? $"BREACH IN {Mathf.CeilToInt(warmup)}" :
+            $"{zombies.Count} INFECTED",13,waiting ? Gold : Bone,Mid);
+
+        var pauseRect=new Rect(W-115,12,91,48);
+        bool hover=pauseRect.Contains(Pointer);
+        Text(new(W-108,12,48,48),"ESC",14,hover ? Color.white : Muted,Mid);
+        for(int i=0;i<2;i++) Fill(new(W-51+i*10,25,6,22),hover ? Rust : Bone);
+        if(hover && Mouse.current!=null && Mouse.current.leftButton.wasPressedThisFrame && buttonFrame!=Time.frameCount)
         {
-            int x=rng.Next(10,w-10), y=rng.Next(10,h-10),length=rng.Next(3,17);
-            for(int j=0;j<length && x+j<w-7;j++)
-            {
-                int index=(y+j/4)*w+x+j;
-                if(pixels[index].a>0) pixels[index]=Color.Lerp(pixels[index],i%3==0 ? Edge : Ink,.55f);
-            }
+            buttonFrame=Time.frameCount;
+            Sfx.Play(SfxId.Click);
+            Pause();
+            return;
         }
-        tex.SetPixels32(pixels);
-        tex.Apply(false,true);
-        casings.Add(key,tex);
-        return tex;
-    }
+        if(noticeTime>0)
+            Text(new(30,60,420,26),notice,15,Bone);
 
-    void Plate(Rect r)
-    {
-        var tex=Casing((int)r.width,(int)r.height);
-        GUI.color=new Color(0,0,0,.7f);
-        GUI.DrawTexture(new Rect(r.x,r.y+4,r.width,r.height),tex);
-        GUI.color=Color.white;
-        GUI.DrawTexture(r,tex);
-        Bolt(r.x+14,r.y+14); Bolt(r.xMax-14,r.y+14);
-        Bolt(r.x+14,r.yMax-14); Bolt(r.xMax-14,r.yMax-14);
-    }
+        float y=H-70;
+        int hp=shooter.body.Health;
+        StatIcon(Stat.Health,30,y+5,29,Rust);
+        Display(new(69,y-3,138,42),$"{hp} of {shooter.body.MaxHealth}",26,hp<=4 ? Rust : Bone);
+        HudMeter(30,hp,shooter.body.MaxHealth,Rust);
+        PerkGlyph(Perk.Barrier,243,y+11,21,armor>0 ? Mint : Muted);
+        Display(new(273,y,90,42),armor.ToString(),20,Bone);
 
-    void Bolt(float x,float y)
-    {
-        Fill(new(x-5,y-4,10,10),Edge);
-        Fill(new(x-5,y-5,10,10),Ink);
-        Fill(new(x-3,y-3,6,6),Edge);
-        Fill(new(x-3,y-1,6,2),Slate);
-    }
+        var stepColor=stepsLeft>0 ? Mint : Muted;
+        PerkGlyph(Perk.Stride,center-40,y+8,27,stepColor);
+        Display(new(center-2,y,112,42),$"{stepsLeft} of {StepsPerWave}",23,stepColor);
+        Text(new(center-120,H-32,240,20),stepsLeft>0 ? "WASD" : "NEXT WAVE",12,Muted,Mid);
 
-    void Socket(Rect r)
-    {
-        Fill(r,Edge);
-        Fill(new(r.x,r.y,r.width,r.height-2),Color.black);
-        Fill(new(r.x+2,r.y+3,r.width-4,r.height-6),Ink);
-        Fill(new(r.x+3,r.y+3,r.width-6,2),Slate);
-    }
-
-    void WarningTape(float x,float y,int count)
-    {
-        Fill(new(x,y,count*14+7,10),Ink);
-        for(int i=0;i<count;i++)
-            Line(new(x+5+i*14,y+9),new(x+11+i*14,y+1),6,new Color(.75f,.49f,.135f));
-    }
-
-    void Grille(float x,float y)
-    {
-        for(int i=0;i<4;i++,y+=8)
+        float ammoX=W-220;
+        PerkGlyph(Perk.Power,ammoX-92,y+11,20,Gold);
+        Display(new(ammoX-66,y,60,42),Damage.ToString(),20,Bone);
+        if(Rank(Perk.Pulse)>0)
         {
-            Fill(new(x,y+1,33,5),Edge);
-            Fill(new(x,y,33,4),Ink);
+            PerkGlyph(Perk.Pulse,ammoX-157,y+11,20,Gold);
+            Display(new(ammoX-129,y,56,42),Rank(Perk.Pulse).ToString(),20,Bone);
         }
-    }
-
-    void Readout(float x,float y,float width,string label,string value,Color tint)
-    {
-        Socket(new(x,y,width,56));
-        Text(new(x,y+6,width,16),label,12,Muted,Mid);
-        Heading(new(x,y+20,width,30),value,23,tint,Mid);
-    }
-
-    void ConsoleHud()
-    {
-        float x=W/2-416;
-        Plate(new(x,0,832,80));
-        Grille(x+29,19);
-        WarningTape(x+27,55,2);
-        Readout(x+78,9,120,"INFECTED",zombies.Count.ToString("00"),Rust);
-        Readout(x+205,9,120,"ELIMINATED",kills.ToString("00"),Bone);
-        Socket(new(x+333,9,166,56));
-        Heading(new(x+333,9,166,42),$"WAVE {wave:00}",23,Gold,Mid);
-        int total=Mathf.Min(24,3+wave);
-        Fill(new(x+346,51,140,5),Slate);
-        Fill(new(x+346,51,140f*zombies.Count/total,5),Rust);
-        Readout(x+507,9,118,"UPGRADES",(wave-1).ToString("00"),Mint);
-        Grille(x+642,19);
-        for(int i=0;i<3;i++) Fill(new(x+642+i*12,55,8,6),i==0 ? Mint : Slate);
-        if(Button(new(x+692,15,112,44),"ESC   PAUSE")) Pause();
-
-        x=W/2-560;
-        float y=H-85;
-        Plate(new(x,y,1120,90));
-        Socket(new(x+25,y+11,211,64));
-        Socket(new(x+241,y+11,211,64));
-        var body=shooter.body;
-        Meter(x+36,"HEALTH",body.Health,body.MaxHealth,body.Health<=4 ? Rust : Mint);
-        Meter(x+252,"AMMO",ammo,Capacity,ammo<=4 ? Rust : Gold);
-        Readout(x+461,y+15,86,"SHIELD",armor.ToString(),Mint);
-        Readout(x+552,y+15,86,"DAMAGE",Damage.ToString(),Bone);
-        Readout(x+643,y+15,86,"SPLASH",Rank(Perk.Pulse).ToString(),Gold);
-        Readout(x+734,y+15,94,"STEPS",$"{stepsLeft}/{StepsPerWave}",stepsLeft>0 ? Mint : Muted);
-        Socket(new(x+837,y+11,255,64));
-        Text(new(x+837,y+18,255,23),ammo>0 ? "FIRE   Arrows or mouse + Space" : "SHOVE   Face target + Space",14,Bone,Mid);
-        Text(new(x+837,y+42,255,23),stepsLeft>0 ? "MOVE   WASD   /   One tile" : "Steps refill next wave",13,Muted,Mid);
-        WarningTape(x+40,y+2,12);
-        WarningTape(x+910,y+2,12);
+        if(ammo>0)
+        {
+            StatIcon(Stat.Ammo,W-58,y+5,28,Gold);
+            Display(new(ammoX,y-3,150,42),$"{ammo} of {Capacity}",26,ammo<=4 ? Rust : Bone,Right);
+            HudMeter(ammoX,ammo,Capacity,Gold);
+        }
+        else
+        {
+            PerkGlyph(Perk.Brawler,W-61,y+5,31,Rust);
+            Display(new(ammoX,y-3,150,42),"SHOVE",25,Rust,Right);
+            Text(new(ammoX-24,H-32,214,20),"Face an enemy + Space",13,Bone,Right);
+        }
     }
 }

@@ -24,23 +24,8 @@ public partial class ShiftMission
     {
         style.fontSize=size;
         style.alignment=align;
-        style.normal.textColor=c;
+        style.normal.textColor=style.hover.textColor=style.active.textColor=c;
         GUI.Label(r,s,style);
-    }
-    bool Button(Rect r,string text,bool primary=false)
-    {
-        bool over=r.Contains(Pointer);
-        Socket(r);
-        var face=over ? Bone : primary ? Gold : Steel;
-        Fill(new(r.x+3,r.y+3,r.width-6,r.height-8),face);
-        Fill(new(r.x+3,r.y+3,r.width-6,2),Color.Lerp(face,Color.white,.4f));
-        Fill(new(r.x+4,r.yMax-7,r.width-8,2),Color.Lerp(face,Ink,.5f));
-        Text(r,text,15,over || primary ? Ink : Bone,TextAnchor.MiddleCenter);
-        if(!over || Mouse.current==null || !Mouse.current.leftButton.wasPressedThisFrame ||
-            buttonFrame==Time.frameCount) return false;
-        buttonFrame=Time.frameCount;
-        Sfx.Play(SfxId.Click);
-        return true;
     }
     void Line(Vector2 a,Vector2 b,float width,Color color)
     {
@@ -67,7 +52,10 @@ public partial class ShiftMission
         foreach(var z in zombies)
         {
             var p=Project(z.body.transform.position+Vector3.up*(z.kind==Kind.Tank ? 2.35f : 1.95f));
-            var c=z.kind==Kind.Runner ? Gold : z.kind==Kind.Tank ? Rust : Muted;
+            var c=VariantTint(z.kind);
+            if(z.rush>0) StatIcon(Stat.Wave,p.x-7,p.y-19,14,Gold);
+            if(z.shell) Fill(new(p.x-14,p.y-5,28,2),c);
+            if(z.boost>0) Fill(new(p.x-16,p.y+3,32,2),VariantTint(Kind.Screamer));
             Fill(new(p.x-15,p.y-2,30,4),Ink);
             Fill(new(p.x-14,p.y-1,28f*z.body.Health/z.body.MaxHealth,2),c);
         }
@@ -80,23 +68,12 @@ public partial class ShiftMission
             Fill(new(0,0,7,H),tint);
             Fill(new(W-7,0,7,H),tint);
         }
-        ConsoleHud();
-        if(warmup>0)
-        {
-            float left=W/2-405;
-            Socket(new(left,80,210,34));
-            Heading(new(left,80,210,32),$"BREACH IN {Mathf.CeilToInt(warmup)}",17,Gold,Mid);
-            Fill(new(left,110,210*warmup/3,3),Gold);
-        }
-        if(noticeTime>0)
-        {
-            Fill(new(W/2+195,80,328,31),Ink);
-            Text(new(W/2+207,80,310,31),notice,14,Mint);
-        }
-
+        CombatHud();
     }
 
     [SerializeField] Font displayFont;
+    [Header("Bloodlines UI")]
+    [SerializeField] Texture2D cardBase,cardHot,pickBase,pickHot;
     const TextAnchor Mid=TextAnchor.MiddleCenter, Right=TextAnchor.MiddleRight;
     bool creditsOpen;
 
@@ -109,219 +86,68 @@ public partial class ShiftMission
         style.fontStyle=FontStyle.Bold;
     }
 
-    void Stripes(float x,float y,Color color)
-    {
-        for(int i=0;i<3;i++,x+=11)
-            Line(new(x,y+23),new(x+8,y),6,color);
-    }
 
-    void Metric(float x,float y,string label,string value,Color tint)
+    string Preview(Perk perk)
     {
-        Text(new(x,y,140,16),label,12,Muted);
-        Heading(new(x,y+15,140,32),value,26,tint);
-    }
-
-    void Meter(float x,string label,int value,int max,Color color)
-    {
-        Text(new(x,H-68,100,29),label,15,Bone);
-        Heading(new(x+65,H-68,124,29),$"{value} / {max}",20,color,Right);
-        int count=Mathf.Min(30,max);
-        float stride=191f/count;
-        for(int i=0;i<count;i++)
+        int rank=Rank(perk);
+        return perk switch
         {
-            float left=x+i*stride;
-            Fill(new(left,H-30,stride-2,10),Slate);
-            Fill(new(left,H-30,(stride-2)*Mathf.Clamp01(value*count/(float)max-i),10),color);
-        }
-    }
-
-    Texture2D titleFade;
-    Light titleLight;
-
-    void TitleCamera()
-    {
-        // The menu pose is discarded before combat input is read.
-        if (!titleLight)
-        {
-            titleLight=new GameObject("Title portrait light").AddComponent<Light>();
-            titleLight.transform.SetParent(transform,false);
-            titleLight.type=LightType.Point;
-            titleLight.color=new Color(1,.65f,.38f);
-            titleLight.range=3.6f;
-            titleLight.intensity=6;
-        }
-        titleLight.enabled=true;
-        titleLight.transform.position=shooter.body.transform.position+new Vector3(1.1f,1.9f,1.1f);
-        view.orthographicSize=1.45f;
-        var cam=view.transform;
-        cam.rotation=Quaternion.Euler(14,192+Mathf.Sin(Time.unscaledTime*.35f)*4,0);
-        cam.position=shooter.body.transform.position+Vector3.up*.9f-cam.forward*18
-            -cam.right*(view.orthographicSize*view.aspect*.49f);
-    }
-
-    void TitlePanel()
-    {
-        float x=W*.255f-232, y=H/2-284;
-        float edge=W*.5f;
-        Fill(new(0,0,edge,H),Ink);
-        if (!titleFade)
-        {
-            titleFade=new Texture2D(256,1,TextureFormat.RGBA32,false) { wrapMode=TextureWrapMode.Clamp };
-            for(int i=0;i<256;i++)
-                titleFade.SetPixel(i,0,new Color(Ink.r,Ink.g,Ink.b,Ink.a*(1-i/255f)));
-            titleFade.Apply(false,true);
-        }
-        GUI.DrawTexture(new Rect(edge,0,192,H),titleFade);
-        Plate(new(x-44,y-44,552,660));
-        Socket(new(x-22,y-19,508,476));
-        WarningTape(x-4,y-36,10);
-        WarningTape(x+321,y-36,10);
-        WarningTape(x+158,y+588,10);
-        Stripes(x+3,y+6,Rust);
-        Text(new(x+48,y,410,35),"QUARANTINE YARD     /     SOLO SURVIVAL",15,Muted);
-        Heading(new(x-4,y+29,490,144),"SHIFT",125,Bone);
-        Heading(new(x-2,y+149,490,78),"OF THE DEAD",59,Rust);
-        Fill(new(x,y+247,464,2),Slate);
-        if (creditsOpen)
-        {
-            Heading(new(x,y+264,450,40),"CREDITS",25,Mint);
-            Text(new(x,y+316,480,30),"Low Poly Soldiers Demo    /    Polygon Blacksmith",16,Bone);
-            Text(new(x,y+350,480,30),"Character Pack Zombie Sample    /    Supercyan",16,Bone);
-            Text(new(x,y+384,480,30),"Future Narrow    /    Kenney UI Pack",16,Bone);
-            Text(new(x,y+418,480,30),"Made in Unity 6",15,Muted);
-            if(Button(new(x,y+465,464,54),"BACK TO TITLE",true)) creditsOpen=false;
-            return;
-        }
-        Heading(new(x,y+268,486,43),"ONE STEP PER WAVE",30,Mint);
-        Text(new(x,y+322,510,27),"Hold arrow keys to fire, or aim with the mouse + Space.",16,Bone);
-        Text(new(x,y+353,510,27),"WASD moves one tile. Quick feet adds extra steps.",16,Bone);
-        Text(new(x,y+384,510,27),"Clear a wave to refill ammo and choose an upgrade.",16,Bone);
-        Text(new(x,y+415,510,27),"Health carries over. Death resets your upgrades.",15,Muted);
-        if(Button(new(x,y+465,464,54),"START SURVIVAL     >",true)) phase=Phase.Active;
-        if(Button(new(x,y+531,160,42),AudioListener.volume>0 ? "SOUND   ON" : "SOUND   OFF"))
-            AudioListener.volume=AudioListener.volume>0 ? 0 : 1;
-        if(Button(new(x+172,y+531,152,42),"CREDITS")) creditsOpen=true;
-        if(Button(new(x+336,y+531,128,42),"QUIT")) QuitGame();
-        Text(new(W-222,H-53,192,28),"PROTOTYPE    /    V1.0",14,Bone,Right);
-    }
-
-    void Emblem(Vector2 center,Perk perk,Color color)
-    {
-        void Stroke(float x,float y,float u,float v,float weight=4) =>
-            Line(center+new Vector2(x,y),center+new Vector2(u,v),weight,color);
-        switch(perk)
-        {
-            case Perk.Stride:
-                for(int i=-18;i<=0;i+=18) { Stroke(i,-18,i+17,0,7); Stroke(i+17,0,i,18,7); }
-                break;
-            case Perk.Barrier:
-                Stroke(-18,-17,18,-17); Stroke(-17,-17,-14,8); Stroke(17,-17,14,8);
-                Stroke(-15,7,1,20); Stroke(15,7,-1,20); Stroke(0,-10,0,9,7);
-                break;
-            case Perk.Reserve:
-                for(int i=-14;i<=14;i+=14) { Stroke(i,-17,i,10,9); Stroke(i,13,i,18,9); }
-                break;
-            case Perk.Power:
-                Stroke(7,-21,-10,3,9); Stroke(-13,1,13,1,7); Stroke(10,-1,-7,22,9);
-                break;
-            case Perk.Brawler:
-                for(int i=-15;i<=15;i+=10) Stroke(i,-15,i,1,7);
-                Stroke(-17,8,17,8,10); Stroke(-11,17,11,17,4);
-                break;
-            case Perk.Frost:
-                for(int i=0;i<6;i++)
-                {
-                    float a=i*Mathf.PI/3;
-                    float x=Mathf.Sin(a),y=Mathf.Cos(a);
-                    Stroke(0,0,x*24,y*24);
-                    Stroke(x*14-y*6,y*14+x*6,x*14+y*6,y*14-x*6,3);
-                }
-                break;
-            case Perk.Pulse:
-                for(int i=6;i<=24;i+=9)
-                {
-                    Stroke(-i,0,0,-i,3); Stroke(0,-i,i,0,3);
-                    Stroke(i,0,0,i,3); Stroke(0,i,-i,0,3);
-                }
-                break;
-        }
+            Perk.Power=>$"{Damage}  >  {Damage+1}   DAMAGE",
+            Perk.Reserve=>$"{Capacity+2}  >  {Capacity+7}   ROUNDS",
+            Perk.Barrier=>$"{rank*2}  >  {rank*2+2}   SHIELD",
+            Perk.Pulse=>$"{rank}  >  {rank+1}   SPLASH",
+            Perk.Stride=>$"{StepsPerWave}  >  {StepsPerWave+1}   STEPS",
+            Perk.Frost=>$"+{rank*12}%  >  +{(rank+1)*12}%   STEP TIME",
+            _=>$"{2+2*rank}  >  {4+2*rank}   SHOVE"
+        };
     }
 
     void UpgradePanel()
     {
-        float x=W/2-522, y=H/2-230;
-        Text(new(x,y,1044,30),$"WAVE {wave:00} CLEAR      /      {kills} ELIMINATED      /      {shooter.body.Health} HP",16,Mint,Mid);
-        Heading(new(x,y+32,1044,68),"CHOOSE AN UPGRADE",44,Bone,Mid);
+        float x=W/2-515, y=H/2-290;
+        StatIcon(Stat.Cleared,W/2-228,y+5,21,Mint);
+        Text(new(W/2-201,y,150,32),$"WAVE {wave:00} CLEAR",16,Bone);
+        StatIcon(Stat.Eliminated,W/2-46,y+5,21,Rust);
+        Text(new(W/2-18,y,170,32),$"{kills} ELIMINATED",16,Bone);
+        StatIcon(Stat.Health,W/2+148,y+5,21,Rust);
+        Text(new(W/2+176,y,110,32),$"{shooter.body.Health} HP",16,Bone);
+        Heading(new(x,y+32,1030,62),"CHOOSE AN UPGRADE",42,Bone,Mid);
         for(int i=0;i<offers.Length;i++)
         {
             var perk=offers[i];
-            float left=x+i*356;
-            var rect=new Rect(left,y+128,332,272);
+            float left=x+i*350;
+            var rect=new Rect(left,y+110,330,408);
             bool over=rect.Contains(Pointer);
+            float top=rect.y-(over ? 7 : 0);
             var accent=perk switch {
                 Perk.Power or Perk.Brawler or Perk.Pulse=>Rust,
                 Perk.Reserve or Perk.Stride=>Gold,
                 _=>Mint
             };
-            float top=rect.y;
-            Plate(rect);
-            Socket(new(left+16,top+16,300,187));
-            WarningTape(left+112,top+6,7);
-            if(over) Fill(new(left+19,top+19,294,181),Slate);
-            Fill(new(left+32,top+212,268,48),over ? accent : Ink);
-            Fill(new(left+22,top+22,34,32),accent);
-            Heading(new(left+22,top+22,34,32),(i+1).ToString(),18,Ink,Mid);
-            Text(new(left+132,top+22,178,32),"RANK   "+(Rank(perk)+1),14,accent,Right);
-            Emblem(new(left+166,top+81),perk,accent);
-            Heading(new(left,top+116,332,42),PerkName(perk).ToUpperInvariant(),23,Bone,Mid);
-            Text(new(left,top+158,332,31),Effect(perk),16,Bone,Mid);
-            Fill(new(left+22,top+207,288,1),over ? Muted : Slate);
-            Text(new(left,top+213,332,52),over ? "SELECT    >" : $"PRESS   {i+1}",15,over ? Ink : accent,Mid);
+            GUI.DrawTexture(new Rect(left,top,330,408),over ? cardHot : cardBase);
+            Heading(new(left+27,top+23,76,36),$"0{i+1}",22,accent);
+            Text(new(left+97,top+23,205,36),"RANK   "+(Rank(perk)+1),14,Muted,Right);
+            PerkGlyph(perk,left+128,top+67,74,accent);
+            Heading(new(left,top+148,330,40),PerkName(perk).ToUpperInvariant(),22,Bone,Mid);
+            Text(new(left,top+192,330,31),Effect(perk),16,Bone,Mid);
+            Fill(new(left+44,top+240,242,1),Slate);
+            Text(new(left,top+251,330,33),Preview(perk),16,accent,Mid);
+            var button=new Rect(left+46,top+309,238,63);
+            GUI.DrawTexture(button,over ? pickHot : pickBase);
+            Text(button,over ? "SELECT" : $"PRESS   {i+1}",16,Bone,Mid);
             if(over && Time.time>=choiceReady && Mouse.current!=null && Mouse.current.leftButton.wasPressedThisFrame)
             { Choose(i); return; }
         }
-        Text(new(x,y+422,1044,32),"Click a card or press 1, 2 or 3. Your choice lasts for this run.",16,Bone,Mid);
+        Text(new(x,y+536,1030,32),"Click a card or press 1, 2 or 3. Upgrades last for this run.",16,Muted,Mid);
     }
 
     void Panel()
     {
+        if(phase==Phase.Lost) { DeathPanel(); return; }
         if(phase==Phase.Brief) { TitlePanel(); return; }
+        if(phase==Phase.Pause) { PausePanel(); return; }
         Fill(new(0,0,W,H),new Color(.012f,.026f,.03f,.75f));
-        if(phase==Phase.Upgrade) { UpgradePanel(); return; }
-        bool paused=phase==Phase.Pause;
-        Color accent=paused ? Mint : Rust;
-        float x=W/2-316,y=H/2-270;
-        Plate(new(x-44,y-12,720,562));
-        Socket(new(x-22,y+8,676,380));
-        WarningTape(x+6,y-5,10);
-        WarningTape(x+480,y-5,10);
-
-        Stripes(x+3,y+30,accent);
-        Text(new(x+48,y+25,550,32),"SHIFT OF THE DEAD    /    "+(paused ? "CURRENT RUN" : "FINAL REPORT"),15,Muted);
-        Heading(new(x,y+58,632,76),paused ? "PAUSED" : "OVERRUN",56,accent);
-        Fill(new(x,y+145,632,1),Slate);
-        Metric(x,y+166,"WAVE REACHED",wave.ToString("00"),Bone);
-        Metric(x+172,y+166,"WAVES CLEARED",(wave-1).ToString("00"),Bone);
-        Metric(x+348,y+166,"ELIMINATED",kills.ToString("00"),Bone);
-        Metric(x+515,y+166,"UPGRADES",(wave-1).ToString("00"),Gold);
-        Fill(new(x,y+232,632,1),Slate);
-        Text(new(x,y+244,632,26),"SURVIVOR UPGRADES",13,Muted);
-        if(ranks.Count==0) Text(new(x,y+284,632,29),"Clear a wave to earn your first upgrade.",16,Bone);
-        int n=0;
-        foreach(var rank in ranks)
-        {
-            float left=x+(n%2)*330,top=y+275+(n/2)*29;
-            Text(new(left,top,190,27),PerkName(rank.Key),16,Bone);
-            Text(new(left+189,top,110,27),"RANK  "+rank.Value,14,Mint,Right);
-            n++;
-        }
-        if(Button(new(x,y+400,632,53),paused ? "RESUME" : "NEW RUN",true))
-        {
-            if(paused) Pause();
-            else { NewRun(); phase=Phase.Active; }
-        }
-        if(Button(new(x,y+466,310,42),paused ? "RESTART RUN" : "TITLE SCREEN")) NewRun();
-        if(Button(new(x+322,y+466,310,42),"QUIT")) QuitGame();
+        if(phase==Phase.Upgrade) UpgradePanel();
     }
 
     static void QuitGame()

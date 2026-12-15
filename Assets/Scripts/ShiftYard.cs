@@ -25,7 +25,7 @@ public partial class ShiftMission
             else if(u==2||v==2) l+=12;
             int t=Mathf.Min(Mathf.Abs(x-n/2),Mathf.Abs(y-n/2));
             bool paint=edge>=20 && edge<25 || t<3 && Mathf.Max(Mathf.Abs(x-n/2),Mathf.Abs(y-n/2))%90<53;
-            bool stripe=edge>29 && edge<55 && (x+y)%54<25 && (edge==x||edge==n-1-x ? y : x)%640<173;
+            bool stripe=edge>29 && edge<55 && (edge==x||edge==n-1-x ? y : x)%54<25 && (edge==x||edge==n-1-x ? y : x)%640<173;
             if((paint||stripe) && grit+Range(0,60)*.01f>.62f)
                 pixels[y*n+x]=new Color32((byte)(l+60),(byte)(l+23),(byte)(l/2),255);
             else pixels[y*n+x]=new Color32((byte)l,(byte)(l+3),(byte)(l+2),255);

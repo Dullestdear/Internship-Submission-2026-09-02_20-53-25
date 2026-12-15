@@ -8,13 +8,15 @@ public partial class ShiftMission : MonoBehaviour
     [SerializeField] PlayerMovement player;
     [SerializeField] EnemyAI enemy;
     enum Phase { Brief, Active, Pause, Upgrade, Lost }
-    enum Kind { Soldier, Walker, Runner, Tank }
+    enum Kind { Soldier, Walker, Runner, Tank, Charger, Husk, Screamer }
     class Actor
     {
         public Unit body;
         public Kind kind;
         public CharacterArt art;
-        public float cooldown, remaining, duration;
+        public float cooldown, remaining, duration, ready, boost;
+        public int rush;
+        public bool shell;
         public Vector3 origin;
         public bool Alive => body && body.IsAlive;
         public Vector2Int Pos => body.Coordinates;
@@ -39,6 +41,9 @@ public partial class ShiftMission : MonoBehaviour
 
     void Start()
     {
+#if UNITY_EDITOR
+        RestoreEditorIcons();
+#endif
         grid = GridManager.Instance;
         grid.enabled = false;
         view = Camera.main;
@@ -71,7 +76,7 @@ public partial class ShiftMission : MonoBehaviour
     void NewRun()
     {
         Time.timeScale=1;
-        creditsOpen=false;
+        controlsOpen=creditsOpen=false;
         ResetFeedback();
         Despawn(shooter);
         foreach (var z in zombies) Despawn(z);
@@ -83,6 +88,7 @@ public partial class ShiftMission : MonoBehaviour
         fireDelay = noticeTime = wave = kills = 0;
         ClearBullets();
         ClearFalls();
+        slashTime=float.NegativeInfinity;
         shooter=Spawn(Kind.Soldier,Center);
         NextWave();
     }
@@ -96,6 +102,9 @@ public partial class ShiftMission : MonoBehaviour
         int bonus = Mathf.Max(0,wave-4)/3;
         var stats = kind switch {
             Kind.Soldier => new UnitStats("VALE", 12, 2, 1, 3, new Color(.28f,.86f,1)),
+            Kind.Charger => new UnitStats("CHARGER",5+bonus,2,1,1,VariantTint(kind)),
+            Kind.Husk => new UnitStats("HUSK",7+bonus,2,1,1,VariantTint(kind)),
+            Kind.Screamer => new UnitStats("SCREAMER",5+bonus,1,1,1,VariantTint(kind)),
             Kind.Runner => new UnitStats("RUNNER", 4+bonus, 1, 2, 1, new Color(1,.51f,.17f)),
             Kind.Tank => new UnitStats("TANK", 15+bonus*2, 4, 1, 1, new Color(.98f,.22f,.22f)),
             _ => new UnitStats("WALKER", 6+bonus, 2, 1, 1, new Color(.46f,.96f,.22f))
@@ -107,7 +116,7 @@ public partial class ShiftMission : MonoBehaviour
         unit.transform.rotation = Quaternion.Euler(0, friend ? 45 : 225, 0);
         var art=CreateArt(unit.transform,kind);
         unit.OnDamaged+=body=>React(body,art,friend);
-        return new Actor { body=unit, kind=kind, art=art, cooldown=.08f * zombies.Count };
+        return new Actor { body=unit, kind=kind, shell=kind==Kind.Husk, art=art, cooldown=.08f * zombies.Count };
     }
 
     static int Dist(Vector2Int a, Vector2Int b) => Mathf.Abs(a.x-b.x)+Mathf.Abs(a.y-b.y);
@@ -141,8 +150,7 @@ public partial class ShiftMission : MonoBehaviour
                 .ThenByDescending(t=>zombies.All(z=>Dist(z.Pos,Cell(t))>=3))
                 .ThenBy(t=>Mathf.Abs((side%2==0?t.gridX:t.gridZ)-(1+((wave*3+i*5)%(grid.Width-2)))))
                 .First();
-            var kind=wave>=2 && i%6==0 ? Kind.Tank :
-                (i+wave)%3==0 ? Kind.Runner : Kind.Walker;
+            var kind=WaveKind(wave,i);
             zombies.Add(Spawn(kind,Cell(entry)));
         }
 
@@ -157,7 +165,7 @@ public partial class ShiftMission : MonoBehaviour
         float diagonal=(grid.Width+grid.Height)*.707107f;
         view.orthographicSize=Mathf.Max(diagonal*.34f+.85f,(diagonal*.5f+1.1f)/view.aspect);
         if (phase==Phase.Brief) { TitleCamera(); return; }
-        if (titleLight && titleLight.enabled) titleLight.enabled=false;
+        PortraitVisible(false);
         if (phase==Phase.Upgrade)
         {
             var keys=Keyboard.current;
@@ -182,6 +190,7 @@ public partial class ShiftMission : MonoBehaviour
         foreach (var z in zombies) if (z.Alive) Animate(z,dt);
         AdvanceBullets(dt);
         if (zombies.Any(z=>z.Alive)) Orders();
+        SwingPose();
         int removed=zombies.RemoveAll(z=>!z.Alive);
         kills+=removed;
         if (zombies.Count==0)
@@ -213,7 +222,7 @@ public partial class ShiftMission : MonoBehaviour
         Time.timeScale=phase==Phase.Pause ? 0 : 1;
     }
 
-    void OnDisable() { if (titleLight) titleLight.enabled=false; ResetFeedback(); Time.timeScale=1; }
+    void OnDisable() { PortraitVisible(false); ResetFeedback(); Time.timeScale=1; }
 
     void OnApplicationFocus(bool focused) { if(!focused && phase==Phase.Active && Time.captureDeltaTime==0) Pause(); }
 
@@ -284,9 +293,10 @@ public partial class ShiftMission : MonoBehaviour
 
     void Chase(Actor z,float dt)
     {
+        z.boost=Mathf.Max(0,z.boost-dt);
         if (z.remaining>0) { Advance(z,dt); return; }
         z.cooldown-=dt;
-        if (z.cooldown>0) return;
+        if (z.cooldown>0 || PrepareAbility(z)) return;
         if (Dist(shooter.Pos,z.Pos)==1)
         {
             Face(z,shooter.body.transform.position);
@@ -300,6 +310,8 @@ public partial class ShiftMission : MonoBehaviour
         var next=Approach(z);
         if (!next) { z.cooldown=.25f; return; }
         float pace=z.kind==Kind.Runner ? .43f : z.kind==Kind.Tank ? 1.15f : .83f;
+        if(z.rush>0) { pace=.22f; z.rush--; }
+        else if(z.boost>0) pace*=.7f;
         BeginStep(z,next,pace*(1+.12f*Rank(Perk.Frost))/Mathf.Min(2,1+.04f*(wave-1)));
     }
 

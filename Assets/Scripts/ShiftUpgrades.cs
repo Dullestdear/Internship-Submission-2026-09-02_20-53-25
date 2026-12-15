@@ -57,7 +57,7 @@ public partial class ShiftMission
         ranks[perk]=Rank(perk)+1;
         NextWave();
         phase=Phase.Active;
-        Message(PerkName(perk)+"   /   Rank "+Rank(perk));
+        Message(PerkName(perk)+" - Rank "+Rank(perk));
         Sfx.Play(SfxId.Select);
     }
 }

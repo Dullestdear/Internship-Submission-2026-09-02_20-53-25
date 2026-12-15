@@ -68,15 +68,16 @@ public partial class ShiftMission
         if (ammo<=0)
         {
             fireDelay=.58f;
+            slashTime=Time.time;
             foreach (var z in zombies)
             {
                 if (!z.Alive || Dist(z.Pos,shooter.Pos)!=1) continue;
                 var toward=z.body.transform.position-root.position;
                 if (Vector3.Dot(root.forward,toward.normalized)<.45f) continue;
-                z.body.TakeDamage(2+2*Rank(Perk.Brawler));
+                Impact(z,2+2*Rank(Perk.Brawler));
                 return;
             }
-            Message("Empty  /  face an adjacent infected to shove");
+            Message("Empty! Face an adjacent infected to shove");
             return;
         }
 
@@ -129,12 +130,12 @@ public partial class ShiftMission
             bullet.visual.position=next;
             if (hit!=null)
             {
-                hit.body.TakeDamage(Damage);
+                Impact(hit,Damage);
                 int shock=Rank(Perk.Pulse);
                 if (shock>0)
                     foreach (var other in zombies)
                         if (other!=hit && other.Alive && Dist(hit.Pos,other.Pos)<=2)
-                            other.body.TakeDamage(shock);
+                            Impact(other,shock);
                 Recycle(i);
             }
             else if (next.x < -1 || next.z < -1 || next.x>grid.Width || next.z>grid.Height)

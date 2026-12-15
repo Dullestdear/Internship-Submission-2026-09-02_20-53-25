@@ -32,6 +32,7 @@ public partial class ShiftMission
         material.name=kind+" "+original.name;
         material.SetTexture("_BaseMap",original.GetTexture("_MainTex"));
         material.SetColor("_BaseColor",kind switch {
+            Kind.Charger or Kind.Husk or Kind.Screamer=>VariantTint(kind),
             Kind.Tank=>new Color(1f,.52f,.5f),
             Kind.Runner=>new Color(1f,.79f,.42f),
             _=>new Color(.78f,1f,.81f)
@@ -53,6 +54,7 @@ public partial class ShiftMission
             // This FBX combines the prop and body in one skinned mesh. The endpoint
             // measured in hand space stays fixed across the three supplied clips.
             var hand=model.GetComponentsInChildren<Transform>(true).First(t=>t.name=="Bip001 R Hand");
+            EquipBlade(model);
             art.muzzle=new GameObject("Aim origin").transform;
             art.muzzle.SetParent(hand,false);
             art.muzzle.localPosition=new Vector3(-1.029819f,.022032f,.133236f);
@@ -68,6 +70,7 @@ public partial class ShiftMission
             art.parts.Add((skin,normal,normal.Select(m=>playerModel ? whitePulse : Bruised(m)).ToArray()));
         }
         Sample(art,playerModel);
+        Mutate(art,kind);
         return art;
     }
 
@@ -105,8 +108,7 @@ public partial class ShiftMission
     void OnDestroy()
     {
         foreach(var asset in yardAssets) Destroy(asset);
-        foreach(var casing in casings.Values) Destroy(casing);
-        if (titleFade) Destroy(titleFade);
+
         if (whitePulse) Destroy(whitePulse);
         foreach(var mat in bruised.Values) Destroy(mat);
         if (flareMesh) Destroy(flareMesh);
