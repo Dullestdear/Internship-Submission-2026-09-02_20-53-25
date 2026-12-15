@@ -1,0 +1,13 @@
+What’s more dangerous, the zombie right next to you or the one making the whole horde move faster?
+
+That’s the question I wanted players to wrestle with in the latest update to Shift of the Dead.
+
+Chargers close the gap fast, Husks take less damage on the first hit, and Screamers speed up nearby zombies. I gave each a distinct look so you can quickly decide who to deal with first.
+
+I also wanted running out of ammo to feel desperate while still giving you a fighting chance. The new shove lets you hit a zombie at close range, but you have to face it first.
+
+With more to keep track of, I stripped back the HUD, swapped text for icons, and gave the menus a consistent, darker look. I want players watching the horde.
+
+Watching this clip, who would you take out first?
+
+#GameDesign #IndieDev #Unity
