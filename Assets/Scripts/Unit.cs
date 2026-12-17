@@ -272,7 +272,7 @@ public abstract class Unit : MonoBehaviour
         pips?.Refresh();
         OnDamaged?.Invoke(this);
 
-        Sfx.Play(SfxId.Hit);
+        Sfx.Play(team == Team.Player ? SfxId.Hurt : SfxId.Hit);
         BattleHUD.Instance?.Popup(transform.position + Vector3.up * 1.1f, $"-{amount}",
             team == Team.Player ? new Color(1f, 0.55f, 0.45f) : new Color(1f, 0.85f, 0.35f));
 
@@ -286,7 +286,7 @@ public abstract class Unit : MonoBehaviour
     {
         isDying = true;
         ReleaseTile();
-        Sfx.Play(SfxId.Death);
+        if (team != Team.Player) Sfx.Play(SfxId.Death);
 
         if (pips != null)
         {

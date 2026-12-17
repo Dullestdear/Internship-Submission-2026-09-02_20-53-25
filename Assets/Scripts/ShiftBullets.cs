@@ -69,6 +69,7 @@ public partial class ShiftMission
         {
             fireDelay=.58f;
             slashTime=Time.time;
+            Sfx.Play(SfxId.Slash);
             foreach (var z in zombies)
             {
                 if (!z.Alive || Dist(z.Pos,shooter.Pos)!=1) continue;

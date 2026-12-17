@@ -26,6 +26,7 @@ public partial class ShiftMission
         {
             z.ready=Time.time+5;
             z.rush=3;
+            Sfx.Play(SfxId.Charge);
             z.cooldown=.65f;
             Face(z,shooter.body.transform.position);
             return true;
@@ -33,6 +34,7 @@ public partial class ShiftMission
         if(z.kind==Kind.Screamer)
         {
             z.ready=Time.time+6;
+            Sfx.Play(SfxId.Scream);
             z.cooldown=.45f;
             z.art.kick=1;
             foreach(var ally in zombies)
@@ -47,6 +49,7 @@ public partial class ShiftMission
         if(victim.shell && amount>0)
         {
             victim.shell=false;
+            Sfx.Play(SfxId.Shell);
             amount=Mathf.Max(1,amount-2);
         }
         victim.body.TakeDamage(amount);

@@ -53,6 +53,7 @@ public partial class ShiftMission : MonoBehaviour
         enemy.gameObject.SetActive(false);
         view.backgroundColor = new Color(.035f,.055f,.065f);
         view.transform.position = new Vector3((grid.Width-1)*.5f,.48f,(grid.Height-1)*.5f) - view.transform.forward * (grid.Width+grid.Height);
+        StartScore();
         PrepareFeedback();
         DressYard();
         Atmosphere();
@@ -158,6 +159,7 @@ public partial class ShiftMission : MonoBehaviour
 
     void Update()
     {
+        MixScore();
         // Resolve input with the unshaken camera before LateUpdate adds recoil.
         view.transform.SetPositionAndRotation(cameraHome,cameraRotation);
         RestorePulses();
